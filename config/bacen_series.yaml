@@ -1,0 +1,73 @@
+# Séries oficiais BACEN SGS (https://api.bcb.gov.br/dados/serie/bcdata.sgs.{codigo}/dados?formato=json)
+# Regra vigente desde 26/03/2025: máximo de 10 anos por requisição e máximo de 20 registros em ultimos/{N}.
+
+api:
+  base_url: "https://api.bcb.gov.br/dados/serie/bcdata.sgs.{codigo}/dados"
+  max_years_per_request: 10
+  max_ultimos: 20
+
+modalidades:
+  veiculo_pf:
+    descricao: "Taxa média de juros — Aquisição de veículos (PF — Recursos Livres)"
+    serie_mensal: 25471
+    serie_anual: 20749
+  pessoal_nao_consignado:
+    descricao: "Taxa média de juros — Crédito pessoal não consignado (PF — Recursos Livres)"
+    serie_mensal: 25464
+    serie_anual: 20742
+  pessoal_composicao_dividas:
+    descricao: "Taxa média de juros — Crédito pessoal não consignado composição de dívidas (PF)"
+    serie_mensal: 25465
+    serie_anual: 20743
+  consignado_privado:
+    descricao: "Taxa média de juros — Crédito pessoal consignado setor privado (PF)"
+    serie_mensal: 25466
+    serie_anual: 20744
+  consignado_publico:
+    descricao: "Taxa média de juros — Crédito pessoal consignado setor público (PF)"
+    serie_mensal: 25467
+    serie_anual: 20745
+  consignado_inss:
+    descricao: "Taxa média de juros — Crédito pessoal consignado INSS (PF)"
+    serie_mensal: 25468
+    serie_anual: 20746
+  consignado_total:
+    descricao: "Taxa média de juros — Crédito pessoal consignado total (PF)"
+    serie_mensal: 25469
+    serie_anual: 20747
+  cheque_especial_pf:
+    descricao: "Taxa média de juros — Cheque especial (PF — Recursos Livres)"
+    serie_mensal: 25463
+    serie_anual: 20741
+  total_recursos_livres_pf:
+    descricao: "Taxa média de juros — Total crédito recursos livres (PF)"
+    serie_mensal: 25462
+    serie_anual: 20740
+  capital_giro_pj:
+    descricao: "Taxa média de juros — Capital de giro total (PJ — Recursos Livres)"
+    serie_mensal: 25444
+    serie_anual: 20725
+  capital_giro_pj_ate_365d:
+    descricao: "Taxa média de juros — Capital de giro com prazo até 365 dias (PJ — Recursos Livres)"
+    serie_mensal: 25441
+    serie_anual: 20722
+  capital_giro_pj_acima_365d:
+    descricao: "Taxa média de juros — Capital de giro com prazo superior a 365 dias (PJ — Recursos Livres)"
+    serie_mensal: 25442
+    serie_anual: 20723
+  capital_giro_pj_rotativo:
+    descricao: "Taxa média de juros — Capital de giro rotativo (PJ — Recursos Livres)"
+    serie_mensal: 25443
+    serie_anual: 20724
+  conta_garantida_pj:
+    descricao: "Taxa média de juros — Conta garantida (PJ — Recursos Livres)"
+    serie_mensal: 25445
+    serie_anual: 20726
+  veiculo_pj:
+    descricao: "Taxa média de juros — Aquisição de veículos (PJ — Recursos Livres)"
+    serie_mensal: 25447
+    serie_anual: 20728
+  cheque_especial_pj:
+    descricao: "Taxa média de juros — Cheque especial (PJ — Recursos Livres)"
+    serie_mensal: 25446
+    serie_anual: 20727

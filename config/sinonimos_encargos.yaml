@@ -1,0 +1,65 @@
+# Dicionário canônico de sinônimos para extração de CCBs de qualquer financeira do mercado.
+# Evita acoplamento de regex a um único banco.
+
+tarifas:
+  tarifa_cadastro:
+    sinonimos:
+      - "TC"
+      - "Tarifa de Cadastro"
+      - "Tarifa de Confecção de Cadastro"
+      - "Confecção de Cadastro"
+      - "TAC"
+      - "Tarifa de Abertura de Crédito"
+  tarifa_avaliacao:
+    sinonimos:
+      - "TAB"
+      - "Tarifa de Avaliação do Bem"
+      - "Tarifa de Avaliação"
+      - "Avaliação de Bem"
+      - "Avaliação do Veículo"
+      - "Vistoria"
+  registro_contrato:
+    sinonimos:
+      - "Registro de Contrato"
+      - "Despesa de Registro"
+      - "Despesa de Registro de Contrato"
+      - "Gravame"
+      - "Pré-Gravame"
+      - "Registro SNG"
+      - "Registro Eletrônico de Contrato"
+      - "Detran"
+  servicos_terceiros:
+    sinonimos:
+      - "Serviços de Terceiros"
+      - "Serviços Prestados por Terceiros"
+      - "Despesa com Serviços de Terceiros"
+      - "Despachante"
+      - "Assessoria"
+  correspondente_bancario:
+    sinonimos:
+      - "Correspondente Bancário"
+      - "Comissão de Correspondente"
+      - "Remuneração de Correspondente"
+      - "Despesa com Promotora"
+
+seguros:
+  prestamista:
+    sinonimos:
+      - "Seguro Prestamista"
+      - "Seguro Proteção Financeira"
+      - "Proteção Financeira Total"
+      - "Seguro Perda de Renda"
+      - "Seguro Garantia de Pagamento"
+      - "Seguro de Vida Prestamista"
+      - "Seguro Quebra de Garantia"
+  acidentes_pessoais:
+    sinonimos:
+      - "Seguro de Acidentes Pessoais"
+      - "Acidentes Pessoais Premiado"
+      - "AP Premiado"
+  assistencia:
+    sinonimos:
+      - "Assistência Auto"
+      - "Assistência Residencial"
+      - "Assistência 24h"
+      - "Título de Capitalização"

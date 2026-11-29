@@ -1,0 +1,115 @@
+# Catálogo extensível de instituições financeiras e seguradoras (CNPJs de matrizes verificados).
+# Contratos de qualquer financeira fora desta lista usam os dados extraídos da própria CCB (fallback dinâmico).
+
+instituicoes_financeiras:
+  banco_bv:
+    nome_curto: "Banco BV"
+    razao_social: "BANCO BV S.A."
+    cnpj: "01.858.774/0001-10"
+    aliases: ["BV Financeira", "Banco Votorantim", "BV"]
+  itau:
+    nome_curto: "Itaú"
+    razao_social: "ITAÚ UNIBANCO S.A."
+    cnpj: "60.701.190/0001-04"
+    aliases: ["Banco Itaucard", "Itaucard", "Itaú"]
+  bradesco:
+    nome_curto: "Bradesco"
+    razao_social: "BANCO BRADESCO FINANCIAMENTOS S.A."
+    cnpj: "07.207.996/0001-50"
+    aliases: ["Bradesco Financiamentos", "Banco Bradesco"]
+  santander:
+    nome_curto: "Santander"
+    razao_social: "AYMORÉ CRÉDITO, FINANCIAMENTO E INVESTIMENTO S.A."
+    cnpj: "07.707.650/0001-10"
+    aliases:
+      - "Santander Financiamentos"
+      - "Santander Sociedade de Crédito, Financiamento e Investimento S.A."
+      - "Banco Santander"
+      - "Aymoré"
+  banco_pan:
+    nome_curto: "Banco Pan"
+    razao_social: "BANCO PAN S.A."
+    cnpj: "59.285.411/0001-13"
+    aliases: ["Panamericano", "Pan"]
+  omni:
+    nome_curto: "Omni"
+    razao_social: "OMNI S.A. - CRÉDITO, FINANCIAMENTO E INVESTIMENTO"
+    cnpj: "92.228.410/0001-02"
+    aliases: ["Omni Financeira", "Banco Omni"]
+  safra:
+    nome_curto: "Safra"
+    razao_social: "BANCO SAFRA S.A."
+    cnpj: "58.160.789/0001-28"
+    aliases: ["Safra Financeira"]
+  daycoval:
+    nome_curto: "Daycoval"
+    razao_social: "BANCO DAYCOVAL S.A."
+    cnpj: "62.232.889/0001-90"
+    aliases: ["Daycoval"]
+  c6_consignado:
+    nome_curto: "C6 Consignado"
+    razao_social: "BANCO C6 CONSIGNADO S.A."
+    cnpj: "61.348.538/0001-86"
+    aliases: ["C6 Consignado", "Banco Ficsa"]
+  c6_bank:
+    nome_curto: "C6 Bank"
+    razao_social: "BANCO C6 S.A."
+    cnpj: "31.872.495/0001-72"
+    aliases: ["C6", "Banco C6"]
+  creditas:
+    nome_curto: "Creditas"
+    razao_social: "CREDITAS SOCIEDADE DE CREDITO DIRETO S.A."
+    cnpj: "32.997.490/0001-39"
+    aliases: ["Creditas SCD", "Creditas"]
+  sicredi:
+    nome_curto: "Sicredi"
+    razao_social: "BANCO COOPERATIVO SICREDI S.A."
+    cnpj: "01.181.521/0001-55"
+    aliases: ["Banco Cooperativo Sicredi", "Sicredi"]
+  sicoob:
+    nome_curto: "Sicoob"
+    razao_social: "BANCO COOPERATIVO SICOOB S.A."
+    cnpj: "02.038.232/0001-64"
+    aliases: ["Banco Cooperativo do Brasil", "Bancoob", "Sicoob"]
+  banco_do_brasil:
+    nome_curto: "Banco do Brasil"
+    razao_social: "BANCO DO BRASIL S.A."
+    cnpj: "00.000.000/0001-91"
+    aliases: ["BB"]
+  caixa:
+    nome_curto: "Caixa"
+    razao_social: "CAIXA ECONÔMICA FEDERAL"
+    cnpj: "00.360.305/0001-04"
+    aliases: ["CEF"]
+
+seguradoras:
+  cardif_seguros:
+    nome_curto: "Cardif Seguros e Garantias"
+    razao_social: "CARDIF DO BRASIL SEGUROS E GARANTIAS S.A."
+    cnpj: "08.279.191/0001-84"
+    aliases: ["Cardif", "BNP Paribas Cardif"]
+  cardif_vida:
+    nome_curto: "Cardif Vida e Previdência"
+    razao_social: "CARDIF DO BRASIL VIDA E PREVIDÊNCIA S.A."
+    cnpj: "03.546.261/0001-08"
+    aliases: ["Cardif Vida e Previdência"]
+  icatu:
+    nome_curto: "Icatu"
+    razao_social: "ICATU SEGUROS S.A."
+    cnpj: "42.283.770/0001-39"
+  zurich:
+    nome_curto: "Zurich"
+    razao_social: "ZURICH MINAS BRASIL SEGUROS S.A."
+    cnpj: "17.197.385/0001-21"
+  mapfre:
+    nome_curto: "Mapfre"
+    razao_social: "MAPFRE SEGUROS GERAIS S.A."
+    cnpj: "61.074.175/0001-38"
+  tokio_marine:
+    nome_curto: "Tokio Marine"
+    razao_social: "TOKIO MARINE SEGURADORA S.A."
+    cnpj: "33.164.021/0001-00"
+  porto_seguro:
+    nome_curto: "Porto Seguro"
+    razao_social: "PORTO SEGURO COMPANHIA DE SEGUROS GERAIS"
+    cnpj: "61.198.164/0001-60"
