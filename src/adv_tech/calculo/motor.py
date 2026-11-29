@@ -16,7 +16,7 @@ from adv_tech.calculo.amortizacao import (
     verificar_capitalizacao_duodecuplo,
 )
 from adv_tech.calculo.bacen import consultar_bacen
-from adv_tech.extrator_ccb.extrator import ContratoExtraido
+from adv_tech.extrator_ccb.schemas import ContratoExtraido
 
 DEFAULT_TARIFAS_IMPUGNAVEIS = frozenset(
     {

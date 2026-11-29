@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy_financial as npf
 from pydantic import BaseModel
 
-from adv_tech.extrator_ccb.extrator import ContratoExtraido
+from adv_tech.extrator_ccb.schemas import ContratoExtraido
 
 
 class ParcelaAmortizacao(BaseModel):

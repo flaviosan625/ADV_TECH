@@ -26,6 +26,8 @@ tarifas:
       - "Gravame"
       - "Pré-Gravame"
       - "Registro SNG"
+      - "Registro Eletrônico SNG"
+      - "SNG"
       - "Registro Eletrônico de Contrato"
       - "Detran"
   servicos_terceiros:

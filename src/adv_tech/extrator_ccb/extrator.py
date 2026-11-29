@@ -1,140 +1,209 @@
-"""Schema canônico e interface do Extrator de CCBs (Issue #14)."""
+"""Pipeline híbrido de extração estruturada de CCBs multi-financeiras (Issue #14)."""
 
 from __future__ import annotations
 
-from datetime import date
+import base64
+import shutil
 from pathlib import Path
-from typing import Literal
+from typing import Any, Protocol
 
-from pydantic import BaseModel, Field
+import anthropic
 
-ModalidadeCCB = Literal[
-    "veiculo_pf",
-    "veiculo_pj",
-    "capital_giro_pj",
-    "capital_giro_pj_ate_365d",
-    "capital_giro_pj_acima_365d",
-    "capital_giro_pj_rotativo",
-    "pronampe",
-    "consignado_inss",
-    "consignado_publico",
-    "consignado_privado",
-    "consignado_total",
-    "pessoal_nao_consignado",
-    "pessoal_composicao_dividas",
-    "cheque_especial_pf",
-    "cheque_especial_pj",
-    "conta_garantida_pj",
-    "outro",
-]
+from adv_tech.config import Settings
+from adv_tech.extrator_ccb.auditor import auditar_contrato
+from adv_tech.extrator_ccb.normalizador import (
+    normalizar_contrato_extraido,
+    sanitizar_pii_para_ia,
+)
+from adv_tech.extrator_ccb.schemas import (
+    AlertaAuditoria,
+    CoberturaSeguro,
+    ContratoExtraido,
+    InstituicaoFinanceira,
+    ModalidadeCCB,
+    SeguroExtraido,
+    TarifaAcessoria,
+)
+from adv_tech.motor_pdf import ResultadoPDF, ler_pdf
 
 
-class InstituicaoFinanceira(BaseModel):
-    """Dados da instituição credora extraídos da CCB."""
+class ProvedorExtracaoIA(Protocol):
+    """Protocolo para provedores de extração estruturada (Anthropic, mock, etc.)."""
 
-    nome_curto: str = ""
-    razao_social: str = ""
-    cnpj: str = ""
-
-
-class CoberturaSeguro(BaseModel):
-    """Cobertura individual vinculada a seguro embutido."""
-
-    tipo: str
-    valor: float = 0.0
-    elegibilidade: str = ""
+    def extrair(self, resultado_pdf: ResultadoPDF, prompt: str) -> ContratoExtraido:
+        """Recebe páginas extraídas/rasterizadas e retorna ContratoExtraido validado."""
 
 
-class SeguroExtraido(BaseModel):
-    """Seguro vinculado ao contrato (prestamista, AP, assistência)."""
+class ProvedorAnthropic:
+    """Extrator estruturado via Claude API (texto digital + Vision para páginas escaneadas)."""
 
-    nome_literal: str
-    categoria: Literal[
-        "prestamista",
-        "protecao_financeira",
-        "acidentes_pessoais",
-        "assistencia",
-        "outro",
-    ] = "prestamista"
-    seguradora: str = ""
-    valor_premio: float = 0.0
-    financiado_junto: bool = True
-    forma_custeio_declarada: str = ""
-    termo_apartado: bool = False
-    opcao_recusa_explicita: bool = False
-    liberdade_escolha_seguradora: bool = False
-    coberturas: list[CoberturaSeguro] = Field(default_factory=list)
-    trecho_literal: str = ""
-    pagina: int = 0
+    def __init__(
+        self,
+        api_key: str | None = None,
+        model: str = "claude-sonnet-4-5-20250929",
+    ) -> None:
+        key = api_key or Settings().anthropic_api_key
+        if not key:
+            raise ValueError("ANTHROPIC_API_KEY não configurada para extração por IA.")
+        self._client = anthropic.Anthropic(api_key=key)
+        self._model = model
+
+    def extrair(self, resultado_pdf: ResultadoPDF, prompt: str) -> ContratoExtraido:
+        """Envia texto + imagens escaneadas exigindo tool-use no schema ContratoExtraido."""
+        content: list[dict[str, Any]] = [{"type": "text", "text": prompt}]
+        for pag in resultado_pdf.paginas:
+            if not pag.tem_texto and pag.imagem_path:
+                img_path = Path(pag.imagem_path)
+                if img_path.exists():
+                    b64 = base64.standard_b64encode(img_path.read_bytes()).decode("ascii")
+                    content.append(
+                        {"type": "text", "text": f"Imagem rasterizada da página {pag.numero}:"}
+                    )
+                    content.append(
+                        {
+                            "type": "image",
+                            "source": {
+                                "type": "base64",
+                                "media_type": "image/png",
+                                "data": b64,
+                            },
+                        }
+                    )
+
+        tool_def = {
+            "name": "registrar_contrato_extraido",
+            "description": "Registra os dados financeiros e jurídicos extraídos da CCB.",
+            "input_schema": ContratoExtraido.model_json_schema(),
+        }
+
+        resp = self._client.messages.create(
+            model=self._model,
+            max_tokens=4096,
+            system=(
+                "Você é um perito bancário e jurídico brasileiro. Extraia com precisão os dados "
+                "da CCB de qualquer instituição financeira, preservando os nomes literais de "
+                "tarifas e seguros, citando trecho_literal e pagina exata. Nunca invente valores."
+            ),
+            tools=[tool_def],
+            tool_choice={"type": "tool", "name": "registrar_contrato_extraido"},
+            messages=[{"role": "user", "content": content}],
+        )
+
+        for block in resp.content:
+            if getattr(block, "type", None) == "tool_use":
+                return ContratoExtraido.model_validate(block.input)
+        raise RuntimeError("Resposta da IA não retornou payload estruturado.")
 
 
-class TarifaAcessoria(BaseModel):
-    """Tarifa ou despesa acessória normalizada para categoria canônica."""
-
-    nome_literal: str
-    categoria_canonica: Literal[
-        "tarifa_cadastro",
-        "tarifa_avaliacao",
-        "registro_contrato",
-        "servicos_terceiros",
-        "correspondente_bancario",
-        "outro",
-    ] = "outro"
-    valor: float = 0.0
-    financiado_junto: bool = True
-    trecho_literal: str = ""
-    pagina: int = 0
-
-
-class AlertaAuditoria(BaseModel):
-    """Red flag jurídico/financeiro detectado automaticamente."""
-
-    tipo: Literal[
-        "seguro_incompativel_profissao",
-        "oferta_combo",
-        "contradicao_cobranca",
-        "venda_casada",
-        "divergencia_matematica",
-        "foro_desfavoravel",
+def montar_prompt_extracao(resultado_pdf: ResultadoPDF, redact_pii: bool = True) -> str:
+    """Monta prompt multi-páginas com redação opcional de PII (LGPD)."""
+    partes = [
+        f"Documento PDF ({resultado_pdf.total_paginas} páginas, tipo={resultado_pdf.tipo}).",
+        "Extraia todos os dados do Quadro Resumo, taxas, CET, seguros, tarifas, IOF e cláusulas.",
     ]
-    descricao: str
-    trecho_literal: str = ""
-    pagina: int = 0
+    for pag in resultado_pdf.paginas:
+        if pag.tem_texto:
+            texto = sanitizar_pii_para_ia(pag.texto) if redact_pii else pag.texto
+            partes.append(f"\n--- PÁGINA {pag.numero} ---\n{texto}")
+        else:
+            partes.append(
+                f"\n--- PÁGINA {pag.numero} ---\n[Página escaneada enviada como imagem]"
+            )
+    return "\n".join(partes)
 
 
-class ContratoExtraido(BaseModel):
-    """Schema canônico multi-financeiras para CCBs."""
+def _limpar_imagens_temporarias(resultado_pdf: ResultadoPDF) -> None:
+    pastas: set[Path] = set()
+    for pag in resultado_pdf.paginas:
+        if pag.imagem_path:
+            pastas.add(Path(pag.imagem_path).parent)
+    for pasta in pastas:
+        if pasta.exists():
+            shutil.rmtree(pasta, ignore_errors=True)
 
-    instituicao_financeira: InstituicaoFinanceira = Field(
-        default_factory=InstituicaoFinanceira
+
+def extrair_ccb(
+    caminho_pdf: str | Path,
+    *,
+    senha: str | None = None,
+    profissao_cliente: str = "",
+    domicilio_cidade: str = "",
+    domicilio_uf: str = "",
+    provedor_ia: ProvedorExtracaoIA | None = None,
+    redact_pii: bool | None = None,
+    limpar_temp: bool = True,
+) -> ContratoExtraido:
+    """Extrai dados estruturados de uma CCB de qualquer financeira e executa auditoria."""
+    cfg = Settings()
+    aplicar_redacao = cfg.adv_tech_redact_pii if redact_pii is None else redact_pii
+
+    resultado_pdf = ler_pdf(caminho_pdf, senha=senha)
+    try:
+        prompt = montar_prompt_extracao(resultado_pdf, redact_pii=aplicar_redacao)
+        extrator_ia = provedor_ia or ProvedorAnthropic()
+        bruto = extrator_ia.extrair(resultado_pdf, prompt)
+    finally:
+        if limpar_temp:
+            _limpar_imagens_temporarias(resultado_pdf)
+
+    texto_completo = "\n".join(p.texto for p in resultado_pdf.paginas if p.texto)
+    normalizado = normalizar_contrato_extraido(bruto, texto_referencia=texto_completo)
+    alertas = auditar_contrato(
+        normalizado,
+        profissao_cliente=profissao_cliente,
+        domicilio_cidade=domicilio_cidade,
+        domicilio_uf=domicilio_uf,
+        texto_completo=texto_completo,
     )
-    numero_contrato_ccb: str = ""
-    numero_cac: str = ""
-    modalidade: ModalidadeCCB = "veiculo_pf"
-    sistema_amortizacao: Literal["price", "sac", "nao_informado"] = "price"
-    data_contratacao: date | None = None
-    local_assinatura_cidade: str = ""
-    local_assinatura_uf: str = ""
-    status_contrato: Literal["ativo", "quitado", "renegociado"] = "ativo"
-    valor_bem_ou_credito: float = 0.0
-    valor_entrada: float = 0.0
-    valor_liquido_liberado: float = 0.0
-    valor_total_financiado: float = 0.0
-    prazo_meses: int = 0
-    valor_parcela: float = 0.0
-    taxa_juros_diaria_pct: float = 0.0
-    taxa_juros_mensal_pct: float = 0.0
-    taxa_juros_anual_pct: float = 0.0
-    cet_mensal_pct: float = 0.0
-    cet_anual_pct: float = 0.0
-    capitalizacao_diaria_expressa: bool = False
-    seguros: list[SeguroExtraido] = Field(default_factory=list)
-    tarifas_acessorias: list[TarifaAcessoria] = Field(default_factory=list)
-    iof_total: float = 0.0
-    alertas_auditoria: list[AlertaAuditoria] = Field(default_factory=list)
-    nivel_confianca: Literal["alto", "medio", "baixo"] = "medio"
+
+    confianca = normalizado.nivel_confianca
+    if any(a.tipo == "divergencia_matematica" for a in alertas):
+        confianca = "baixo"
+    elif resultado_pdf.tipo != "digital" and confianca == "alto":
+        confianca = "medio"
+
+    return normalizado.model_copy(
+        update={"alertas_auditoria": alertas, "nivel_confianca": confianca}
+    )
 
 
-def extrair_ccb(caminho_pdf: str | Path) -> ContratoExtraido:
-    """Extrai dados estruturados de uma CCB de qualquer financeira (Issue #14)."""
-    raise NotImplementedError("Implementação prevista na Issue #14.")
+def validar_extracao_humana(
+    contrato: ContratoExtraido,
+    correcoes: dict[str, Any] | None = None,
+    *,
+    profissao_cliente: str = "",
+    domicilio_cidade: str = "",
+    domicilio_uf: str = "",
+) -> ContratoExtraido:
+    """Aplica revisão human-in-the-loop, re-normaliza e re-audita o contrato."""
+    dados = contrato.model_dump()
+    if correcoes:
+        dados.update(correcoes)
+    revalidado = ContratoExtraido.model_validate(dados)
+    normalizado = normalizar_contrato_extraido(revalidado)
+    alertas = auditar_contrato(
+        normalizado,
+        profissao_cliente=profissao_cliente,
+        domicilio_cidade=domicilio_cidade,
+        domicilio_uf=domicilio_uf,
+    )
+    confianca = "baixo" if any(a.tipo == "divergencia_matematica" for a in alertas) else "alto"
+    return normalizado.model_copy(
+        update={"alertas_auditoria": alertas, "nivel_confianca": confianca}
+    )
+
+
+__all__ = [
+    "AlertaAuditoria",
+    "CoberturaSeguro",
+    "ContratoExtraido",
+    "InstituicaoFinanceira",
+    "ModalidadeCCB",
+    "ProvedorAnthropic",
+    "ProvedorExtracaoIA",
+    "SeguroExtraido",
+    "TarifaAcessoria",
+    "extrair_ccb",
+    "montar_prompt_extracao",
+    "validar_extracao_humana",
+]
