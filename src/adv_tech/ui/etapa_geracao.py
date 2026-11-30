@@ -1,0 +1,184 @@
+"""Etapa 5 — Dados do autor/patrono e geração de petição DOCX + laudo PDF."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import streamlit as st
+
+from adv_tech.config import PROJECT_ROOT, Settings
+from adv_tech.ui.sessao import obter_contrato_atual, voltar_etapa
+
+UFS = [
+    "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS",
+    "MT", "PA", "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC",
+    "SE", "SP", "TO",
+]
+
+
+def renderizar() -> None:
+    st.header("5. Geração de Documentos")
+
+    contrato = obter_contrato_atual()
+    resultado = st.session_state.resultado_calculo
+    if contrato is None or resultado is None:
+        st.warning("Cálculo não realizado. Volte à etapa anterior.")
+        if st.button("Voltar"):
+            voltar_etapa()
+            st.rerun()
+        return
+
+    col_autor, col_patrono = st.columns(2)
+
+    with col_autor:
+        st.subheader("Dados do Autor")
+        nome = st.text_input("Nome completo", key="autor_nome")
+        genero = st.selectbox("Gênero", ["F", "M"], format_func=lambda g: "Feminino" if g == "F" else "Masculino", key="autor_genero")
+        cpf = st.text_input("CPF", key="autor_cpf")
+        profissao = st.text_input(
+            "Profissão",
+            value=st.session_state.get("profissao_cliente", ""),
+            key="autor_profissao",
+        )
+        estado_civil = st.text_input("Estado civil (radical)", placeholder="ex: casad, solteir", key="autor_estado_civil")
+        endereco = st.text_input("Endereço completo", key="autor_endereco")
+        c1, c2, c3 = st.columns(3)
+        cep = c1.text_input("CEP", key="autor_cep")
+        cidade = c2.text_input(
+            "Cidade",
+            value=st.session_state.get("domicilio_cidade", ""),
+            key="autor_cidade",
+        )
+        uf_idx = UFS.index(st.session_state.get("domicilio_uf", "").upper()) if st.session_state.get("domicilio_uf", "").upper() in UFS else 10
+        uf = c3.selectbox("UF", UFS, index=uf_idx, key="autor_uf")
+
+    with col_patrono:
+        st.subheader("Dados do Patrono")
+        patrono_nome = st.text_input("Nome do advogado(a)", key="patrono_nome")
+        c1, c2 = st.columns(2)
+        oab_numero = c1.text_input("Nº OAB", key="patrono_oab")
+        oab_uf = c2.selectbox("UF OAB", UFS, index=10, key="patrono_uf")
+
+    st.divider()
+
+    st.subheader("Opções Jurídicas")
+    c1, c2 = st.columns(2)
+    justica_gratuita = c1.checkbox("Justiça Gratuita", value=True, key="opt_gratuidade")
+    tutela = c2.checkbox("Tutela de Busca e Apreensão", key="opt_tutela")
+
+    fundamento_gratuidade = ""
+    if justica_gratuita:
+        fundamento_gratuidade = st.text_area("Fundamento da gratuidade", key="fund_gratuidade")
+    fundamento_tutela = ""
+    if tutela:
+        fundamento_tutela = st.text_area("Fundamento da tutela", key="fund_tutela")
+
+    endereco_reu = st.text_input("Endereço do réu (opcional — usa catálogo se vazio)", key="endereco_reu")
+    foro_manual = st.checkbox("Confirmar foro manualmente (CEP não catalogado)", key="foro_manual")
+
+    st.divider()
+
+    col1, col2, col3 = st.columns(3)
+
+    with col1:
+        gerar_peticao = st.button("Gerar Petição (DOCX)", type="primary", use_container_width=True)
+    with col2:
+        gerar_laudo = st.button("Gerar Laudo (PDF)", type="primary", use_container_width=True)
+    with col3:
+        gerar_ambos = st.button("Gerar Ambos", type="primary", use_container_width=True)
+
+    if gerar_peticao or gerar_laudo or gerar_ambos:
+        if not nome or not cpf or not endereco or not cep:
+            st.error("Preencha os campos obrigatórios do autor: Nome, CPF, Endereço e CEP.")
+            return
+        if not patrono_nome or not oab_numero:
+            st.error("Preencha os campos obrigatórios do patrono: Nome e Nº OAB.")
+            return
+
+        from adv_tech.gerador import (
+            DadosAutor,
+            DadosPatrono,
+            gerar_laudo_pdf,
+            preparar_contexto_peticao,
+        )
+        from adv_tech.gerador import gerar_peticao as gerar_peticao_fn
+
+        autor = DadosAutor(
+            nome_completo=nome,
+            genero=genero,
+            cpf=cpf,
+            profissao=profissao,
+            estado_civil_base=estado_civil,
+            endereco=endereco,
+            cep=cep,
+            cidade=cidade,
+            uf=uf,
+        )
+        patrono = DadosPatrono(nome=patrono_nome, oab_uf=oab_uf, oab_numero=oab_numero)
+
+        cfg = Settings()
+        temp_dir = Path(cfg.adv_tech_temp_dir)
+        temp_dir.mkdir(parents=True, exist_ok=True)
+
+        if gerar_peticao or gerar_ambos:
+            try:
+                with st.spinner("Gerando petição DOCX..."):
+                    contexto = preparar_contexto_peticao(
+                        autor,
+                        patrono,
+                        contrato,
+                        resultado,
+                        endereco_reu=endereco_reu,
+                        justica_gratuita=justica_gratuita,
+                        fundamento_gratuidade=fundamento_gratuidade,
+                        tutela_busca_apreensao=tutela,
+                        fundamento_tutela=fundamento_tutela,
+                        foro_confirmado_manualmente=foro_manual,
+                    )
+                    template = PROJECT_ROOT / "templates" / "revisional_veiculo_v1.docx"
+                    saida_docx = temp_dir / "peticao_revisional.docx"
+                    gerar_peticao_fn(template, contexto, saida_docx)
+                    st.session_state.caminho_peticao = str(saida_docx)
+
+                dados_docx = saida_docx.read_bytes()
+                st.download_button(
+                    "Baixar Petição DOCX",
+                    data=dados_docx,
+                    file_name="peticao_revisional.docx",
+                    mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    use_container_width=True,
+                )
+                st.success("Petição gerada com sucesso.")
+            except LookupError as e:
+                st.warning(f"Foro: {e}. Marque 'Confirmar foro manualmente' e tente novamente.")
+            except (ValueError, FileNotFoundError, OSError) as e:
+                st.error(f"Erro ao gerar petição: {e}")
+
+        if gerar_laudo or gerar_ambos:
+            try:
+                with st.spinner("Gerando laudo técnico PDF..."):
+                    saida_pdf = temp_dir / "laudo_tecnico.pdf"
+                    gerar_laudo_pdf(
+                        contrato,
+                        resultado,
+                        saida_pdf,
+                        taxa_bacen=st.session_state.get("taxa_bacen"),
+                    )
+                    st.session_state.caminho_laudo = str(saida_pdf)
+
+                dados_pdf = saida_pdf.read_bytes()
+                st.download_button(
+                    "Baixar Laudo PDF",
+                    data=dados_pdf,
+                    file_name="laudo_tecnico.pdf",
+                    mime="application/pdf",
+                    use_container_width=True,
+                )
+                st.success("Laudo gerado com sucesso.")
+            except (ValueError, FileNotFoundError, OSError) as e:
+                st.error(f"Erro ao gerar laudo: {e}")
+
+    st.divider()
+    if st.button("Voltar ao Cálculo"):
+        voltar_etapa()
+        st.rerun()

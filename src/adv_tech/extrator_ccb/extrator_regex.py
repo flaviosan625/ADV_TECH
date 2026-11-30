@@ -1,0 +1,287 @@
+"""Extrator de CCB baseado em regex e tabelas — sem dependência de IA."""
+
+from __future__ import annotations
+
+import re
+from datetime import date
+from pathlib import Path
+
+from adv_tech.extrator_ccb.auditor import auditar_contrato
+from adv_tech.extrator_ccb.normalizador import (
+    identificar_instituicao,
+    normalizar_contrato_extraido,
+)
+from adv_tech.extrator_ccb.schemas import (
+    ContratoExtraido,
+    SeguroExtraido,
+    TarifaAcessoria,
+)
+from adv_tech.motor_pdf import ResultadoPDF, ler_pdf
+
+_RE_CNPJ = re.compile(r"\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}")
+_RE_DATA = re.compile(r"\b(\d{2}/\d{2}/\d{4})\b")
+_RE_MOEDA = re.compile(r"R\$\s*([\d.]+,\d{2})")
+_RE_TAXA_MENSAL = re.compile(
+    r"(\d+[.,]\d+)\s*%\s*(?:a\.?\s*m\.?|ao\s*m[eê]s|mensal)", re.IGNORECASE
+)
+_RE_TAXA_ANUAL = re.compile(
+    r"(\d+[.,]\d+)\s*%\s*(?:a\.?\s*a\.?|ao\s*ano|anual)", re.IGNORECASE
+)
+_RE_CET_MENSAL = re.compile(r"CET[^%]*?(\d+[.,]\d+)\s*%\s*(?:a\.?\s*m|mensal)", re.IGNORECASE)
+_RE_CET_ANUAL = re.compile(r"CET[^%]*?(\d+[.,]\d+)\s*%\s*(?:a\.?\s*a|anual)", re.IGNORECASE)
+_RE_PRAZO = re.compile(r"(\d+)\s*(?:parcelas?|meses|presta[çc][õo]es)", re.IGNORECASE)
+_RE_IOF = re.compile(r"IOF[^R]*R\$\s*([\d.]+,\d{2})", re.IGNORECASE)
+_RE_CCB_NUM = re.compile(
+    r"(?:CCB|C[ée]dula|Contrato)[^\d]{0,30}(?:n[ºo°.]?\s*)?(\d[\d./-]+\d)", re.IGNORECASE
+)
+_RE_AMORT = re.compile(r"(Tabela\s*Price|PRICE|SAC|Amortiza[çc][ãa]o\s*Constante)", re.IGNORECASE)
+
+_TERMOS_SEGURO = re.compile(
+    r"(prestamista|prote[çc][ãa]o\s*financeira|acidentes?\s*pessoais|seguro\s*auto|"
+    r"assist[eê]ncia|seguro\s*vida|MIP|DFI|seguro)", re.IGNORECASE
+)
+_TERMOS_TARIFA = re.compile(
+    r"(tarifa\s*de?\s*cadastro|TAC|tarifa\s*de?\s*avalia[çc][ãa]o|"
+    r"registro\s*de?\s*contrato|servi[çc]os?\s*de?\s*terceiros|"
+    r"correspondente\s*banc[áa]rio|grav[áa]me|aliena[çc][ãa]o)", re.IGNORECASE
+)
+
+
+def _parse_brl(texto: str) -> float:
+    return float(texto.replace(".", "").replace(",", "."))
+
+
+def _parse_pct(texto: str) -> float:
+    return float(texto.replace(",", "."))
+
+
+def _parse_data(texto: str) -> date | None:
+    try:
+        d, m, a = texto.split("/")
+        return date(int(a), int(m), int(d))
+    except (ValueError, IndexError):
+        return None
+
+
+def _extrair_valores_contextuais(texto: str) -> dict[str, float]:
+    """Extrai valores monetários tentando associar pelo contexto textual próximo."""
+    resultados: dict[str, float] = {}
+    padroes_contexto = [
+        (r"(?:valor\s*(?:do\s*)?(?:bem|cr[ée]dito|ve[ií]culo))[^\d]*R\$\s*([\d.]+,\d{2})",
+         "valor_bem_ou_credito"),
+        (r"(?:entrada|sinal)[^\d]*R\$\s*([\d.]+,\d{2})", "valor_entrada"),
+        (r"(?:l[ií]quido\s*liberado|valor\s*liberado)[^\d]*R\$\s*([\d.]+,\d{2})",
+         "valor_liquido_liberado"),
+        (r"(?:total\s*financiado|valor\s*financiado)[^\d]*R\$\s*([\d.]+,\d{2})",
+         "valor_total_financiado"),
+        (r"(?:parcela|presta[çc][ãa]o)[^\d]*R\$\s*([\d.]+,\d{2})", "valor_parcela"),
+    ]
+    for padrao, campo in padroes_contexto:
+        m = re.search(padrao, texto, re.IGNORECASE)
+        if m:
+            resultados[campo] = _parse_brl(m.group(1))
+    return resultados
+
+
+def _extrair_seguros_de_tabelas(tabelas: list[list[list[str | None]]]) -> list[SeguroExtraido]:
+    """Tenta encontrar seguros nas tabelas extraídas pelo pdfplumber."""
+    seguros: list[SeguroExtraido] = []
+    for tabela in tabelas:
+        if not tabela or len(tabela) < 2:
+            continue
+        cabecalho = " ".join(str(c or "") for c in tabela[0]).lower()
+        if not _TERMOS_SEGURO.search(cabecalho) and "pr[eê]mio" not in cabecalho:
+            continue
+        for linha in tabela[1:]:
+            celulas = [str(c or "").strip() for c in linha]
+            texto_linha = " ".join(celulas)
+            if not _TERMOS_SEGURO.search(texto_linha):
+                continue
+            valor = 0.0
+            for cel in celulas:
+                m = re.search(r"([\d.]+,\d{2})", cel)
+                if m:
+                    valor = _parse_brl(m.group(1))
+                    break
+            seguros.append(
+                SeguroExtraido(
+                    nome_literal=celulas[0] if celulas else "Seguro detectado",
+                    valor_premio=valor,
+                )
+            )
+    return seguros
+
+
+def _extrair_tarifas_de_tabelas(tabelas: list[list[list[str | None]]]) -> list[TarifaAcessoria]:
+    """Tenta encontrar tarifas acessórias nas tabelas extraídas pelo pdfplumber."""
+    tarifas: list[TarifaAcessoria] = []
+    for tabela in tabelas:
+        if not tabela or len(tabela) < 2:
+            continue
+        for linha in tabela[1:]:
+            celulas = [str(c or "").strip() for c in linha]
+            texto_linha = " ".join(celulas)
+            if not _TERMOS_TARIFA.search(texto_linha):
+                continue
+            valor = 0.0
+            for cel in celulas:
+                m = re.search(r"([\d.]+,\d{2})", cel)
+                if m:
+                    valor = _parse_brl(m.group(1))
+                    break
+            tarifas.append(
+                TarifaAcessoria(
+                    nome_literal=celulas[0] if celulas else "Tarifa detectada",
+                    valor=valor,
+                )
+            )
+    return tarifas
+
+
+def _extrair_seguros_do_texto(texto: str) -> list[SeguroExtraido]:
+    """Fallback: busca seguros no texto corrido com valor associado."""
+    seguros: list[SeguroExtraido] = []
+    for m in _TERMOS_SEGURO.finditer(texto):
+        inicio = m.start()
+        trecho = texto[max(0, inicio - 20) : inicio + 120]
+        valor_m = _RE_MOEDA.search(trecho)
+        valor = _parse_brl(valor_m.group(1)) if valor_m else 0.0
+        nome = m.group(0).strip()
+        if not any(s.nome_literal.lower() == nome.lower() for s in seguros):
+            seguros.append(SeguroExtraido(nome_literal=nome, valor_premio=valor))
+    return seguros
+
+
+def _extrair_tarifas_do_texto(texto: str) -> list[TarifaAcessoria]:
+    """Fallback: busca tarifas no texto corrido com valor associado."""
+    tarifas: list[TarifaAcessoria] = []
+    for m in _TERMOS_TARIFA.finditer(texto):
+        inicio = m.start()
+        trecho = texto[max(0, inicio - 20) : inicio + 120]
+        valor_m = _RE_MOEDA.search(trecho)
+        valor = _parse_brl(valor_m.group(1)) if valor_m else 0.0
+        nome = m.group(0).strip()
+        if not any(t.nome_literal.lower() == nome.lower() for t in tarifas):
+            tarifas.append(TarifaAcessoria(nome_literal=nome, valor=valor))
+    return tarifas
+
+
+def extrair_ccb_regex(
+    caminho_pdf: str | Path,
+    *,
+    senha: str | None = None,
+    profissao_cliente: str = "",
+    domicilio_cidade: str = "",
+    domicilio_uf: str = "",
+) -> tuple[ContratoExtraido, ResultadoPDF]:
+    """Extrai dados de CCB usando regex e tabelas, sem IA. Retorna contrato + resultado_pdf."""
+    resultado_pdf = ler_pdf(caminho_pdf, senha=senha)
+
+    texto_completo = "\n".join(p.texto for p in resultado_pdf.paginas if p.texto)
+    todas_tabelas: list[list[list[str | None]]] = []
+    for p in resultado_pdf.paginas:
+        todas_tabelas.extend(p.tabelas)
+
+    # --- CNPJs ---
+    cnpjs = _RE_CNPJ.findall(texto_completo)
+    cnpj_instituicao = cnpjs[0] if cnpjs else ""
+
+    # --- Instituição ---
+    instituicao = identificar_instituicao(
+        texto=texto_completo[:2000], cnpj=cnpj_instituicao
+    )
+
+    # --- Número do contrato ---
+    m_ccb = _RE_CCB_NUM.search(texto_completo)
+    numero_ccb = m_ccb.group(1).strip() if m_ccb else ""
+
+    # --- Datas ---
+    datas = _RE_DATA.findall(texto_completo)
+    data_contratacao = _parse_data(datas[0]) if datas else None
+
+    # --- Valores contextuais ---
+    valores = _extrair_valores_contextuais(texto_completo)
+
+    # --- Fallback: maiores valores R$ para campos não preenchidos ---
+    todos_valores = sorted(
+        [_parse_brl(m) for m in _RE_MOEDA.findall(texto_completo)], reverse=True
+    )
+    if "valor_total_financiado" not in valores and len(todos_valores) >= 1:
+        valores.setdefault("valor_total_financiado", todos_valores[0])
+    if "valor_parcela" not in valores and len(todos_valores) >= 2:
+        menores = [v for v in todos_valores if v < valores.get("valor_total_financiado", float("inf"))]
+        if menores:
+            valores.setdefault("valor_parcela", menores[0])
+
+    # --- Taxas ---
+    m_mensal = _RE_TAXA_MENSAL.search(texto_completo)
+    taxa_mensal = _parse_pct(m_mensal.group(1)) if m_mensal else 0.0
+
+    m_anual = _RE_TAXA_ANUAL.search(texto_completo)
+    taxa_anual = _parse_pct(m_anual.group(1)) if m_anual else 0.0
+
+    m_cet_m = _RE_CET_MENSAL.search(texto_completo)
+    cet_mensal = _parse_pct(m_cet_m.group(1)) if m_cet_m else 0.0
+
+    m_cet_a = _RE_CET_ANUAL.search(texto_completo)
+    cet_anual = _parse_pct(m_cet_a.group(1)) if m_cet_a else 0.0
+
+    # --- Prazo ---
+    m_prazo = _RE_PRAZO.search(texto_completo)
+    prazo = int(m_prazo.group(1)) if m_prazo else 0
+
+    # --- IOF ---
+    m_iof = _RE_IOF.search(texto_completo)
+    iof = _parse_brl(m_iof.group(1)) if m_iof else 0.0
+
+    # --- Amortização ---
+    m_amort = _RE_AMORT.search(texto_completo)
+    sistema = "nao_informado"
+    if m_amort:
+        txt = m_amort.group(1).upper()
+        if "PRICE" in txt:
+            sistema = "price"
+        elif "SAC" in txt or "CONSTANTE" in txt:
+            sistema = "sac"
+
+    # --- Seguros: tabelas primeiro, texto como fallback ---
+    seguros = _extrair_seguros_de_tabelas(todas_tabelas)
+    if not seguros:
+        seguros = _extrair_seguros_do_texto(texto_completo)
+
+    # --- Tarifas: tabelas primeiro, texto como fallback ---
+    tarifas = _extrair_tarifas_de_tabelas(todas_tabelas)
+    if not tarifas:
+        tarifas = _extrair_tarifas_do_texto(texto_completo)
+
+    contrato = ContratoExtraido(
+        instituicao_financeira=instituicao,
+        numero_contrato_ccb=numero_ccb,
+        data_contratacao=data_contratacao,
+        sistema_amortizacao=sistema,
+        valor_bem_ou_credito=valores.get("valor_bem_ou_credito", 0.0),
+        valor_entrada=valores.get("valor_entrada", 0.0),
+        valor_liquido_liberado=valores.get("valor_liquido_liberado", 0.0),
+        valor_total_financiado=valores.get("valor_total_financiado", 0.0),
+        valor_parcela=valores.get("valor_parcela", 0.0),
+        prazo_meses=prazo,
+        taxa_juros_mensal_pct=taxa_mensal,
+        taxa_juros_anual_pct=taxa_anual,
+        cet_mensal_pct=cet_mensal,
+        cet_anual_pct=cet_anual,
+        iof_total=iof,
+        seguros=seguros,
+        tarifas_acessorias=tarifas,
+        nivel_confianca="baixo",
+    )
+
+    normalizado = normalizar_contrato_extraido(contrato, texto_referencia=texto_completo[:3000])
+    alertas = auditar_contrato(
+        normalizado,
+        profissao_cliente=profissao_cliente,
+        domicilio_cidade=domicilio_cidade,
+        domicilio_uf=domicilio_uf,
+    )
+    normalizado.alertas_auditoria = alertas
+
+    return normalizado, resultado_pdf

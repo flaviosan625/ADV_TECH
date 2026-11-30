@@ -8,6 +8,7 @@ from adv_tech.extrator_ccb.extrator import (
     montar_prompt_extracao,
     validar_extracao_humana,
 )
+from adv_tech.extrator_ccb.extrator_regex import extrair_ccb_regex
 from adv_tech.extrator_ccb.normalizador import (
     categorizar_seguro,
     categorizar_tarifa,
@@ -41,6 +42,7 @@ __all__ = [
     "categorizar_seguro",
     "categorizar_tarifa",
     "extrair_ccb",
+    "extrair_ccb_regex",
     "identificar_instituicao",
     "montar_prompt_extracao",
     "normalizar_contrato_extraido",
