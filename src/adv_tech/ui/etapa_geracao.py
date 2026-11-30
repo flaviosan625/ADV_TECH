@@ -78,16 +78,28 @@ def renderizar() -> None:
 
     st.divider()
 
-    col1, col2, col3 = st.columns(3)
+    st.subheader("Dados para Contrato e Procuração")
+    c1, c2, c3 = st.columns(3)
+    chave_pix = c1.text_input("Chave PIX do contratado", key="chave_pix")
+    banco_cliente = c2.text_input("Banco do cliente", key="banco_cliente")
+    c_ag, c_cc = c3.columns(2)
+    agencia_cliente = c_ag.text_input("Agência", key="agencia_cliente")
+    conta_cliente = c_cc.text_input("Conta", key="conta_cliente")
+
+    st.divider()
+
+    col1, col2, col3, col4 = st.columns(4)
 
     with col1:
-        gerar_peticao = st.button("Gerar Petição (DOCX)", type="primary", use_container_width=True)
+        gerar_peticao = st.button("Gerar Petição", type="primary", use_container_width=True)
     with col2:
-        gerar_laudo = st.button("Gerar Laudo (PDF)", type="primary", use_container_width=True)
+        gerar_laudo = st.button("Gerar Laudo", type="primary", use_container_width=True)
     with col3:
-        gerar_ambos = st.button("Gerar Ambos", type="primary", use_container_width=True)
+        gerar_docs_cliente = st.button("Contrato + Procuração", type="primary", use_container_width=True)
+    with col4:
+        gerar_ambos = st.button("Gerar Todos", type="primary", use_container_width=True)
 
-    if gerar_peticao or gerar_laudo or gerar_ambos:
+    if gerar_peticao or gerar_laudo or gerar_docs_cliente or gerar_ambos:
         if not nome or not cpf or not endereco or not cep:
             st.error("Preencha os campos obrigatórios do autor: Nome, CPF, Endereço e CEP.")
             return
@@ -98,7 +110,9 @@ def renderizar() -> None:
         from adv_tech.gerador import (
             DadosAutor,
             DadosPatrono,
+            gerar_contrato_prestacao,
             gerar_laudo_pdf,
+            gerar_procuracao,
             preparar_contexto_peticao,
         )
         from adv_tech.gerador import gerar_peticao as gerar_peticao_fn
@@ -177,6 +191,43 @@ def renderizar() -> None:
                 st.success("Laudo gerado com sucesso.")
             except (ValueError, FileNotFoundError, OSError) as e:
                 st.error(f"Erro ao gerar laudo: {e}")
+
+        if gerar_docs_cliente or gerar_ambos:
+            try:
+                with st.spinner("Gerando contrato de prestação de serviços..."):
+                    saida_contrato = temp_dir / "contrato_prestacao_servicos.docx"
+                    gerar_contrato_prestacao(
+                        autor, patrono, contrato, saida_contrato,
+                        chave_pix=chave_pix,
+                    )
+                dados_contrato = saida_contrato.read_bytes()
+                st.download_button(
+                    "Baixar Contrato de Prestação",
+                    data=dados_contrato,
+                    file_name="contrato_prestacao_servicos.docx",
+                    mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    use_container_width=True,
+                )
+
+                with st.spinner("Gerando procuração particular..."):
+                    saida_procuracao = temp_dir / "procuracao_particular.docx"
+                    gerar_procuracao(
+                        autor, patrono, contrato, saida_procuracao,
+                        banco_autor=banco_cliente,
+                        agencia_autor=agencia_cliente,
+                        conta_autor=conta_cliente,
+                    )
+                dados_procuracao = saida_procuracao.read_bytes()
+                st.download_button(
+                    "Baixar Procuração Particular",
+                    data=dados_procuracao,
+                    file_name="procuracao_particular.docx",
+                    mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    use_container_width=True,
+                )
+                st.success("Contrato e procuração gerados com sucesso.")
+            except (ValueError, FileNotFoundError, OSError) as e:
+                st.error(f"Erro ao gerar documentos do cliente: {e}")
 
     st.divider()
     if st.button("Voltar ao Cálculo"):
