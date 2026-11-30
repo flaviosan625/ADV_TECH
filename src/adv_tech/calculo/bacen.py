@@ -127,6 +127,7 @@ def consultar_bacen_detalhado(
     ultimo_dia = calendar.monthrange(data.year, data.month)[1]
     ini_mes = date(data.year, data.month, 1)
     fim_mes = date(data.year, data.month, ultimo_dia)
+    ini_consulta = ini_mes
 
     owns_client = client is None
     http = client or httpx.Client(timeout=_DEFAULT_TIMEOUT)
@@ -134,9 +135,9 @@ def consultar_bacen_detalhado(
         reg_mensal = fetch_serie_sgs(serie_mensal, ini_mes, fim_mes, client=http, base_url=base_url)
         if not reg_mensal:
             # Fallback controlado para últimos 90 dias se mês corrente ainda não divulgado
-            ini_fallback = ini_mes - timedelta(days=90)
+            ini_consulta = ini_mes - timedelta(days=90)
             reg_mensal = fetch_serie_sgs(
-                serie_mensal, ini_fallback, fim_mes, client=http, base_url=base_url
+                serie_mensal, ini_consulta, fim_mes, client=http, base_url=base_url
             )
         taxa_m, competencia = _extrair_valor_para_competencia(reg_mensal)
 
@@ -144,7 +145,7 @@ def consultar_bacen_detalhado(
         if serie_anual is not None:
             reg_anual = fetch_serie_sgs(
                 serie_anual,
-                ini_mes if reg_mensal else ini_mes - timedelta(days=90),
+                ini_consulta,
                 fim_mes,
                 client=http,
                 base_url=base_url,
@@ -157,7 +158,8 @@ def consultar_bacen_detalhado(
 
     fonte_url = (
         f"{base_url.format(codigo=serie_mensal)}?formato=json"
-        f"&dataInicial={ini_mes.strftime('%d/%m/%Y')}&dataFinal={fim_mes.strftime('%d/%m/%Y')}"
+        f"&dataInicial={ini_consulta.strftime('%d/%m/%Y')}"
+        f"&dataFinal={fim_mes.strftime('%d/%m/%Y')}"
     )
     return TaxaBacen(
         modalidade=modalidade,

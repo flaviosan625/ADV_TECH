@@ -17,6 +17,7 @@ from adv_tech.extrator_ccb.normalizador import (
 )
 from adv_tech.extrator_ccb.schemas import (
     AlertaAuditoria,
+    BemOperacao,
     CoberturaSeguro,
     ContratoExtraido,
     InstituicaoFinanceira,
@@ -27,6 +28,7 @@ from adv_tech.extrator_ccb.schemas import (
 
 __all__ = [
     "AlertaAuditoria",
+    "BemOperacao",
     "CoberturaSeguro",
     "ContratoExtraido",
     "InstituicaoFinanceira",

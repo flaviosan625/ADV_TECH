@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable
+from datetime import date, datetime
+from hashlib import sha256
+from urllib.parse import parse_qs, urlsplit
 
 from pydantic import BaseModel, Field
 
@@ -15,7 +19,12 @@ from adv_tech.calculo.amortizacao import (
     validar_equacao_ccb,
     verificar_capitalizacao_duodecuplo,
 )
-from adv_tech.calculo.bacen import consultar_bacen
+from adv_tech.calculo.bacen import (
+    MODALIDADE_TO_CATALOG_KEY,
+    TaxaBacen,
+    consultar_bacen_detalhado,
+)
+from adv_tech.config import load_yaml_catalog
 from adv_tech.extrator_ccb.schemas import ContratoExtraido
 
 DEFAULT_TARIFAS_IMPUGNAVEIS = frozenset(
@@ -39,6 +48,7 @@ class CenarioCalculo(BaseModel):
     economia_mensal: float
     restituicao_vencidas: float
     economia_vincendas: float
+    taxa_juros_mensal_pct: float | None = None
 
 
 class ResultadoCalculo(BaseModel):
@@ -57,6 +67,7 @@ class ResultadoCalculo(BaseModel):
     iof_proporcional_seguro: float = 0.0
     iof_proporcional_seguro_tarifas: float = 0.0
     taxa_media_bacen: float | None = None
+    taxa_bacen_detalhada: TaxaBacen | None = None
     razao_juros: float | None = None
     alerta_abusividade_bacen: bool = False
     ressalva_tema_1378_stj: str = ""
@@ -65,6 +76,77 @@ class ResultadoCalculo(BaseModel):
     faixa_alvo_6000_6500: bool = False
     cenarios: list[CenarioCalculo] = Field(default_factory=list)
     pro_rata: float | None = None
+    parcelas_pagas: int = 0
+    dobro_cdc_aplicado: bool = False
+    cenario_base_valor_causa: str = "B"
+    meses_vincendas_valor_causa: int = 0
+    restituicao_direta_seguro: float = 0.0
+    economia_vincendas_valor_causa: float = 0.0
+    assinatura_contrato: str = ""
+
+
+def assinatura_contrato(contrato: ContratoExtraido) -> str:
+    """Identifica os dados da CCB usados no cálculo, sem incluir alertas e dados do bem."""
+    dados = contrato.model_dump(
+        mode="json",
+        exclude={
+            "alertas_auditoria": True,
+            "nivel_confianca": True,
+            "bem": True,
+            "instituicao_financeira": {"endereco": True},
+        },
+    )
+    canonico = json.dumps(dados, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return sha256(canonico.encode("utf-8")).hexdigest()
+
+
+def validar_vinculo_calculo(contrato: ContratoExtraido, resultado: ResultadoCalculo) -> None:
+    """Impede misturar dados de uma CCB com a memória financeira de outra."""
+    if not resultado.assinatura_contrato:
+        raise ValueError("ResultadoCalculo sem assinatura da CCB; recalcule o contrato")
+    if resultado.assinatura_contrato != assinatura_contrato(contrato):
+        raise ValueError("ResultadoCalculo pertence a outra versão da CCB; recalcule o contrato")
+
+
+def validar_taxa_bacen(contrato: ContratoExtraido, taxa: TaxaBacen) -> None:
+    """Confere modalidade, série SGS e competência da taxa usada no contrato."""
+    if taxa.modalidade != contrato.modalidade:
+        raise ValueError("Modalidade da taxa BACEN diverge da CCB")
+    chave = MODALIDADE_TO_CATALOG_KEY.get(contrato.modalidade, contrato.modalidade)
+    series = load_yaml_catalog("bacen_series.yaml").get("modalidades", {})
+    esperada = series.get(chave, {}).get("serie_mensal")
+    if esperada is None or taxa.serie_mensal != int(esperada):
+        raise ValueError("Série BACEN diverge da modalidade da CCB")
+    if contrato.data_contratacao is None:
+        raise ValueError("Data da contratação necessária para validar competência BACEN")
+    try:
+        competencia = datetime.strptime(taxa.competencia, "%d/%m/%Y").date()
+    except ValueError:
+        try:
+            competencia = datetime.strptime(taxa.competencia, "%m/%Y").date()
+        except ValueError as erro:
+            raise ValueError("Competência BACEN deve estar em MM/AAAA ou DD/MM/AAAA") from erro
+    mes_contrato = contrato.data_contratacao.year * 12 + contrato.data_contratacao.month
+    mes_competencia = competencia.year * 12 + competencia.month
+    if not 0 <= mes_contrato - mes_competencia <= 3:
+        raise ValueError("Competência BACEN fora do período da contratação")
+    fonte = urlsplit(taxa.fonte_url)
+    caminho_esperado = f"/dados/serie/bcdata.sgs.{taxa.serie_mensal}/dados"
+    if (
+        fonte.scheme != "https"
+        or fonte.hostname != "api.bcb.gov.br"
+        or fonte.path.rstrip("/") != caminho_esperado
+    ):
+        raise ValueError("Fonte BACEN deve apontar para a série SGS oficial")
+    parametros = parse_qs(fonte.query)
+    try:
+        inicio = datetime.strptime(parametros["dataInicial"][0], "%d/%m/%Y").date()
+        fim = datetime.strptime(parametros["dataFinal"][0], "%d/%m/%Y").date()
+    except (KeyError, IndexError, ValueError) as erro:
+        raise ValueError("Fonte BACEN precisa informar dataInicial e dataFinal") from erro
+    primeiro_dia_competencia = date(competencia.year, competencia.month, 1)
+    if not inicio <= primeiro_dia_competencia <= fim:
+        raise ValueError("Fonte BACEN não cobre a competência informada")
 
 
 def _primeira_parcela_sistema(
@@ -111,12 +193,13 @@ def _montar_cenario(
     prazo = contrato.prazo_meses
     sistema = "sac" if contrato.sistema_amortizacao == "sac" else "price"
 
+    parcela_teorica_original = _primeira_parcela_sistema(
+        sistema, contrato.valor_total_financiado, contrato.taxa_juros_mensal_pct, prazo
+    )
     parcela_ref = (
-        contrato.valor_parcela
-        if contrato.valor_parcela > 0
-        else _primeira_parcela_sistema(
-            sistema, contrato.valor_total_financiado, contrato.taxa_juros_mensal_pct, prazo
-        )
+        parcela_teorica_original
+        if sistema == "sac" or contrato.valor_parcela <= 0
+        else contrato.valor_parcela
     )
     parcela_nova = _primeira_parcela_sistema(sistema, novo_principal, taxa_mensal_pct, prazo)
     economia_mensal = round(max(0.0, parcela_ref - parcela_nova), 2)
@@ -151,6 +234,7 @@ def _montar_cenario(
         economia_mensal=economia_mensal,
         restituicao_vencidas=restituicao_vencidas,
         economia_vincendas=economia_vincendas,
+        taxa_juros_mensal_pct=taxa_mensal_pct,
     )
 
 
@@ -159,6 +243,7 @@ def calcular(
     *,
     parcelas_pagas: int = 0,
     taxa_bacen_mensal_pct: float | None = None,
+    taxa_bacen_detalhada: TaxaBacen | None = None,
     consultar_api_bacen: bool = False,
     dias_restantes_seguro: int | None = None,
     dias_totais_seguro: int | None = None,
@@ -218,8 +303,17 @@ def calcular(
     cenarios = [cenario_a, cenario_b]
 
     taxa_bacen = taxa_bacen_mensal_pct
+    if taxa_bacen_detalhada is not None:
+        validar_taxa_bacen(contrato, taxa_bacen_detalhada)
+        if taxa_bacen is not None and abs(taxa_bacen - taxa_bacen_detalhada.taxa_mensal_pct) > 0.0001:
+            raise ValueError("Taxa BACEN detalhada diverge da taxa mensal informada")
+        taxa_bacen = taxa_bacen_detalhada.taxa_mensal_pct
     if taxa_bacen is None and consultar_api_bacen and contrato.data_contratacao is not None:
-        taxa_bacen = consultar_bacen(contrato.modalidade, contrato.data_contratacao)
+        taxa_bacen_detalhada = consultar_bacen_detalhado(
+            contrato.modalidade, contrato.data_contratacao
+        )
+        validar_taxa_bacen(contrato, taxa_bacen_detalhada)
+        taxa_bacen = taxa_bacen_detalhada.taxa_mensal_pct
 
     razao_juros: float | None = None
     alerta_abusividade = False
@@ -227,14 +321,24 @@ def calcular(
     if taxa_bacen is not None and taxa_bacen > 0:
         razao_juros = round(contrato.taxa_juros_mensal_pct / taxa_bacen, 4)
         alerta_abusividade = razao_juros >= 1.5
-        ressalva_1378 = (
-            "Tema 1.378 STJ: a comparação com a taxa média BACEN deve ser combinada "
-            "com os achados contratuais e perfil de risco, evitando critério isolado."
-        )
+        if taxa_bacen_detalhada:
+            ressalva_1378 = (
+                "Tema 1.378 STJ: a comparação com a taxa média BACEN deve ser combinada "
+                "com os achados contratuais e perfil de risco, evitando critério isolado."
+            )
+        else:
+            ressalva_1378 = (
+                "Tema 1.378 STJ: taxa de referência informada sem série SGS comprovada; "
+                "confirmar a média BACEN pertinente e avaliar os achados contratuais e perfil de risco."
+            )
         if taxa_bacen < contrato.taxa_juros_mensal_pct:
             cenario_c = _montar_cenario(
                 "C",
-                "Recálculo à taxa média BACEN SGS sobre principal expurgado",
+                (
+                    "Recálculo à taxa média BACEN SGS sobre principal expurgado"
+                    if taxa_bacen_detalhada
+                    else "Recálculo à taxa de referência informada, sem série SGS, sobre principal expurgado"
+                ),
                 contrato,
                 principal_b,
                 taxa_bacen,
@@ -253,9 +357,30 @@ def calcular(
     # Art. 292, §§ 1º e 2º, CPC: vencidas + até 12 parcelas vincendas + restituição direta
     fator_cdc = 2.0 if incluir_dobro_cdc else 1.0
     meses_vincendas_cap = min(12, max(0, contrato.prazo_meses - parcelas_pagas_validas))
+    if contrato.sistema_amortizacao == "sac":
+        original = gerar_tabela_sac(
+            contrato.valor_total_financiado,
+            contrato.taxa_juros_mensal_pct,
+            contrato.prazo_meses,
+        )
+        revisada = gerar_tabela_sac(
+            cenario_base_causa.valor_financiado_recalculado,
+            cenario_base_causa.taxa_juros_mensal_pct
+            if cenario_base_causa.taxa_juros_mensal_pct is not None
+            else contrato.taxa_juros_mensal_pct,
+            contrato.prazo_meses,
+        )
+        intervalo = slice(parcelas_pagas_validas, parcelas_pagas_validas + meses_vincendas_cap)
+        vincendas_causa = round(
+            max(0.0, sum(p.parcela for p in original[intervalo])
+                - sum(p.parcela for p in revisada[intervalo])),
+            2,
+        )
+    else:
+        vincendas_causa = round(cenario_base_causa.economia_mensal * meses_vincendas_cap, 2)
     valor_causa = round(
         (cenario_base_causa.restituicao_vencidas * fator_cdc)
-        + (cenario_base_causa.economia_mensal * meses_vincendas_cap)
+        + vincendas_causa
         + (seguros_nao_fin * fator_cdc),
         2,
     )
@@ -277,6 +402,7 @@ def calcular(
         iof_proporcional_seguro=iof_prop_a,
         iof_proporcional_seguro_tarifas=iof_prop_b,
         taxa_media_bacen=taxa_bacen,
+        taxa_bacen_detalhada=taxa_bacen_detalhada,
         razao_juros=razao_juros,
         alerta_abusividade_bacen=alerta_abusividade,
         ressalva_tema_1378_stj=ressalva_1378,
@@ -285,4 +411,11 @@ def calcular(
         faixa_alvo_6000_6500=(6000.0 <= valor_causa <= 6500.0),
         cenarios=cenarios,
         pro_rata=pro_rata_val,
+        parcelas_pagas=parcelas_pagas_validas,
+        dobro_cdc_aplicado=incluir_dobro_cdc,
+        cenario_base_valor_causa=cenario_base_causa.codigo,
+        meses_vincendas_valor_causa=meses_vincendas_cap,
+        restituicao_direta_seguro=round(seguros_nao_fin * fator_cdc, 2),
+        economia_vincendas_valor_causa=vincendas_causa,
+        assinatura_contrato=assinatura_contrato(contrato),
     )

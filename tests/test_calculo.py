@@ -156,6 +156,20 @@ def test_calculo_sac_contrato() -> None:
     res = calcular(ccb, parcelas_pagas=4, taxa_bacen_mensal_pct=1.98)
     assert res.cenarios[0].restituicao_vencidas > 0
     assert res.cenarios[1].economia_vincendas > res.cenarios[0].economia_vincendas
+    assert res.cenarios[0].economia_mensal == round(
+        gerar_tabela_sac(ccb.valor_total_financiado, ccb.taxa_juros_mensal_pct, ccb.prazo_meses)[0].parcela
+        - res.cenarios[0].parcela_recalculada, 2
+    )
+    base = res.cenarios[-1]
+    original = gerar_tabela_sac(ccb.valor_total_financiado, ccb.taxa_juros_mensal_pct, ccb.prazo_meses)
+    revisada = gerar_tabela_sac(
+        base.valor_financiado_recalculado, base.taxa_juros_mensal_pct, ccb.prazo_meses
+    )
+    diferenca_proximas_12 = round(
+        sum(p.parcela for p in original[4:16]) - sum(p.parcela for p in revisada[4:16]), 2
+    )
+    assert res.economia_vincendas_valor_causa == diferenca_proximas_12
+    assert res.valor_causa == round(base.restituicao_vencidas + diferenca_proximas_12, 2)
 
 
 def test_pro_rata_e_duodecuplo() -> None:
@@ -203,6 +217,22 @@ def test_consultar_bacen_com_mock_http() -> None:
 
     with pytest.raises(ValueError):
         consultar_bacen("outro", date(2026, 7, 27))
+
+
+def test_fallback_bacen_preserva_janela_na_fonte() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "bcdata.sgs.25471" in str(request.url):
+            if request.url.params["dataInicial"] == "01/07/2026":
+                return httpx.Response(200, json=[])
+            return httpx.Response(200, json=[{"data": "01/06/2026", "valor": "1.98"}])
+        return httpx.Response(200, json=[])
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        detalhe = consultar_bacen_detalhado("veiculo_pf", date(2026, 7, 27), client=client)
+    assert detalhe.competencia == "01/06/2026"
+    assert "dataInicial=02/04/2026" in detalhe.fonte_url
+    assert "dataFinal=31/07/2026" in detalhe.fonte_url
+    assert calcular(_ccb_banco_bv_real(), taxa_bacen_detalhada=detalhe).taxa_media_bacen == 1.98
 
 
 def test_fetch_serie_sgs_fatiado_com_mock() -> None:
