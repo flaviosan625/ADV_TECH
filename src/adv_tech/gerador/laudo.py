@@ -196,12 +196,16 @@ def gerar_laudo_pdf(
         raise ValueError("Valor incontroverso diverge do cenário base")
     if abs(round(vencidas + vincendas + resultado.restituicao_direta_seguro, 2) - resultado.valor_causa) > 0.05:
         raise ValueError("Memória do valor da causa não reconcilia com o resultado")
-    soma_equacao = (
-        contrato.valor_liquido_liberado
-        + sum(t.valor for t in contrato.tarifas_acessorias if t.financiado_junto)
-        + sum(s.valor_premio for s in contrato.seguros if s.financiado_junto)
-        + contrato.iof_total
-    )
+    tarifas_fin_laudo = sum(t.valor for t in contrato.tarifas_acessorias if t.financiado_junto)
+    seguros_fin_laudo = sum(s.valor_premio for s in contrato.seguros if s.financiado_junto)
+    liquido_laudo = contrato.valor_liquido_liberado
+    if liquido_laudo <= 0 and contrato.valor_total_financiado > 0:
+        liquido_laudo = round(
+            contrato.valor_total_financiado - tarifas_fin_laudo - seguros_fin_laudo - contrato.iof_total,
+            2,
+        )
+        liquido_laudo = max(0.0, liquido_laudo)
+    soma_equacao = liquido_laudo + tarifas_fin_laudo + seguros_fin_laudo + contrato.iof_total
     if abs(round(contrato.valor_total_financiado - soma_equacao, 2) - resultado.diferenca_equacao) > 0.05:
         raise ValueError("Equação da CCB diverge do resultado informado")
     taxa_bacen = taxa_bacen or resultado.taxa_bacen_detalhada
@@ -264,10 +268,16 @@ def gerar_laudo_pdf(
     adicionar(_par("2. Equação de fechamento da CCB", estilos["secao"]))
     tarifas_fin = sum(t.valor for t in contrato.tarifas_acessorias if t.financiado_junto)
     seguros_fin = sum(s.valor_premio for s in contrato.seguros if s.financiado_junto)
-    soma = contrato.valor_liquido_liberado + tarifas_fin + seguros_fin + contrato.iof_total
+    liquido_eq = contrato.valor_liquido_liberado
+    if liquido_eq <= 0 and contrato.valor_total_financiado > 0:
+        liquido_eq = round(max(0.0, contrato.valor_total_financiado - tarifas_fin - seguros_fin - contrato.iof_total), 2)
+    soma = liquido_eq + tarifas_fin + seguros_fin + contrato.iof_total
+    rotulo_liquido = "Líquido liberado"
+    if contrato.valor_liquido_liberado <= 0:
+        rotulo_liquido = "Líquido liberado (deduzido)"
     equacao = [
         ["Componente", "Valor"],
-        ["Líquido liberado", moeda(contrato.valor_liquido_liberado)],
+        [rotulo_liquido, moeda(liquido_eq)],
         ["Tarifas financiadas", moeda(tarifas_fin)],
         ["Seguros financiados", moeda(seguros_fin)],
         ["IOF", moeda(contrato.iof_total)],

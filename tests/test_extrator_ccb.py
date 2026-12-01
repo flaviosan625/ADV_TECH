@@ -23,6 +23,7 @@ from adv_tech.extrator_ccb import (
     sanitizar_pii_para_ia,
     validar_extracao_humana,
 )
+from adv_tech.extrator_ccb.extrator_regex import _extrair_seguros_de_tabelas
 from adv_tech.motor_pdf import ResultadoPDF, foto_para_pdf
 
 
@@ -92,6 +93,41 @@ def test_categorizacao_sinonimos_diversos_bancos() -> None:
     assert categorizar_tarifa("Vistoria Prévia do Veículo") == "tarifa_avaliacao"
     assert categorizar_seguro("Seguro Proteção Financeira Total") == "protecao_financeira"
     assert categorizar_seguro("AP Premiado") == "acidentes_pessoais"
+
+
+def test_extrator_regex_le_premio_da_coluna_e_nao_confunde_cobertura() -> None:
+    tabela = [
+        ["Cobertura", "Capital segurado", "Prêmio (R$)"],
+        ["Seguro Prestamista", "R$ 20.000,00", "R$ 1.234,56"],
+    ]
+
+    seguros = _extrair_seguros_de_tabelas([tabela])
+
+    assert len(seguros) == 1
+    assert seguros[0].nome_literal == "Seguro Prestamista"
+    assert seguros[0].valor_premio == 1234.56
+
+
+def test_extrator_regex_reconhece_cabecalho_premio_sem_termo_seguro() -> None:
+    tabela = [
+        ["Descrição", "Prêmio"],
+        ["Proteção Financeira", "987,65"],
+    ]
+
+    seguros = _extrair_seguros_de_tabelas([tabela])
+
+    assert len(seguros) == 1
+    assert seguros[0].valor_premio == 987.65
+
+
+def test_extrator_regex_ignora_linhas_sem_premio_positivo() -> None:
+    tabela = [
+        ["Cobertura", "Prêmio"],
+        ["*NOME SOCIAL", "prestamista"],
+        ["Seguro Proteção Financeira", "0,00"],
+    ]
+
+    assert _extrair_seguros_de_tabelas([tabela]) == []
 
 
 def test_sanitizar_pii_preserva_cnpj_e_valores() -> None:

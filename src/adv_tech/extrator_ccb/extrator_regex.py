@@ -88,6 +88,10 @@ _TERMOS_SEGURO = re.compile(
     r"seguro\s*AP|A\.?\s*P\.?\s*(?:seguro)?|"
     r"seguro\s*(?:do\s*)?ve[ií]culo|seguro)", re.IGNORECASE
 )
+_CABECALHO_PREMIO = re.compile(
+    r"\b(?:pr[eê]mio|valor\s+(?:do\s+)?seguro|valor\s+cobrado)\b",
+    re.IGNORECASE,
+)
 _TERMOS_TARIFA = re.compile(
     r"(tarifa\s*de?\s*cadastro|TAC|tarifa\s*de?\s*avalia[çc][ãa]o|"
     r"avalia[çc][ãa]o\s*(?:do\s*)?(?:bem|ve[ií]culo)|"
@@ -151,23 +155,44 @@ def _extrair_seguros_de_tabelas(tabelas: list[list[list[str | None]]]) -> list[S
     for tabela in tabelas:
         if not tabela or len(tabela) < 2:
             continue
-        cabecalho = " ".join(str(c or "") for c in tabela[0]).lower()
-        if not _TERMOS_SEGURO.search(cabecalho) and "pr[eê]mio" not in cabecalho:
+        cabecalho = [str(c or "").strip() for c in tabela[0]]
+        colunas_premio = [
+            indice
+            for indice, celula in enumerate(cabecalho)
+            if _CABECALHO_PREMIO.search(celula)
+        ]
+        if not colunas_premio and not _TERMOS_SEGURO.search(" ".join(cabecalho)):
             continue
         for linha in tabela[1:]:
             celulas = [str(c or "").strip() for c in linha]
             texto_linha = " ".join(celulas)
             if not _TERMOS_SEGURO.search(texto_linha):
                 continue
-            valor = 0.0
-            for cel in celulas:
-                m = re.search(r"([\d.]+,\d{2})", cel)
-                if m:
-                    valor = _parse_brl(m.group(1))
-                    break
+            nome = next(
+                (celula for celula in celulas if _TERMOS_SEGURO.search(celula)),
+                None,
+            )
+            if nome is None:
+                continue
+            if colunas_premio:
+                celulas_valor = [
+                    celulas[indice]
+                    for indice in colunas_premio
+                    if indice < len(celulas)
+                ]
+            else:
+                celulas_valor = celulas
+            valores = {
+                _parse_brl(m.group(1))
+                for celula in celulas_valor
+                if (m := re.search(r"([\d.]+,\d{2})", celula))
+            }
+            valor = valores.pop() if len(valores) == 1 else 0.0
+            if valor <= 0:
+                continue
             seguros.append(
                 SeguroExtraido(
-                    nome_literal=celulas[0] if celulas else "Seguro detectado",
+                    nome_literal=nome,
                     valor_premio=valor,
                 )
             )

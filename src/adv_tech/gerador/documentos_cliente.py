@@ -103,7 +103,7 @@ def gerar_contrato_prestacao(
 
     _add_mixed(doc, [
         ("CONTRATADO(A): ", True),
-        (f"{patrono.nome}, inscrit{g['o_a']} na OAB/{patrono.oab_uf} sob o nº {patrono.oab_numero}.", False),
+        (f"{patrono.nome}, inscrito(a) na OAB/{patrono.oab_uf} sob o nº {patrono.oab_numero}.", False),
     ])
 
     _add_paragraph(
@@ -302,7 +302,7 @@ def gerar_procuracao(
 
     _add_mixed(doc, [
         ("OUTORGADO(A): ", True),
-        ((f"{patrono.nome}, inscrit{g['o_a']} na OAB/{patrono.oab_uf} "
+        ((f"{patrono.nome}, inscrito(a) na OAB/{patrono.oab_uf} "
          f"sob o nº {patrono.oab_numero}."), False),
     ])
 

@@ -39,6 +39,26 @@ def renderizar() -> None:
 
     cli = contrato.cliente
 
+    with st.expander("Resumo do Contrato (dados extraídos)", expanded=False):
+        from adv_tech.gerador.formatacao import moeda as _moeda
+        from adv_tech.gerador.formatacao import percentual as _pct
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Valor Financiado", _moeda(contrato.valor_total_financiado))
+        c2.metric("Parcela", _moeda(contrato.valor_parcela))
+        c3.metric("Prazo", f"{contrato.prazo_meses} meses")
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Taxa Mensal", _pct(contrato.taxa_juros_mensal_pct, 4))
+        c2.metric("IOF", _moeda(contrato.iof_total))
+        c3.metric("Nº CCB", contrato.numero_contrato_ccb or "Não extraído")
+        total_seg = sum(s.valor_premio for s in contrato.seguros)
+        total_tar = sum(t.valor for t in contrato.tarifas_acessorias)
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Seguros", _moeda(total_seg))
+        c2.metric("Tarifas", _moeda(total_tar))
+        c3.metric("Instituição", contrato.instituicao_financeira.nome_curto or "Não identificada")
+        if contrato.valor_liquido_liberado <= 0:
+            st.caption("Valor líquido liberado não encontrado no contrato — foi deduzido automaticamente para o cálculo.")
+
     col_autor, col_patrono = st.columns(2)
 
     with col_autor:
@@ -137,8 +157,8 @@ def renderizar() -> None:
         gerar_ambos = st.button("Gerar Todos", type="primary", use_container_width=True)
 
     if gerar_peticao or gerar_laudo or gerar_docs_cliente or gerar_ambos:
-        if not nome or not cpf or not endereco or not cep:
-            st.error("Preencha os campos obrigatórios do autor: Nome, CPF, Endereço e CEP.")
+        if not nome or not cpf or not endereco or not cep or not cidade:
+            st.error("Preencha os campos obrigatórios do autor: Nome, CPF, Endereço, CEP e Cidade.")
             return
         if not patrono_nome or not oab_numero:
             st.error("Preencha os campos obrigatórios do patrono: Nome e Nº OAB.")

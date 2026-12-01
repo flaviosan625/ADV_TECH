@@ -22,10 +22,22 @@ def validar_equacao_ccb(
     contrato: ContratoExtraido,
     tolerancia: float = 0.05,
 ) -> tuple[bool, float]:
-    """Valida se Líquido + Tarifas financiadas + Seguros financiados + IOF == Total Financiado."""
+    """Valida se Líquido + Tarifas financiadas + Seguros financiados + IOF == Total Financiado.
+
+    Quando valor_liquido_liberado não foi extraído (== 0), deduz automaticamente
+    para não travar o fluxo por falta de um campo que muitas CCBs não declaram
+    de forma explícita.
+    """
     tarifas_fin = sum(t.valor for t in contrato.tarifas_acessorias if t.financiado_junto)
     seguros_fin = sum(s.valor_premio for s in contrato.seguros if s.financiado_junto)
-    soma = contrato.valor_liquido_liberado + tarifas_fin + seguros_fin + contrato.iof_total
+    liquido = contrato.valor_liquido_liberado
+    if liquido <= 0 and contrato.valor_total_financiado > 0:
+        liquido = round(
+            contrato.valor_total_financiado - tarifas_fin - seguros_fin - contrato.iof_total,
+            2,
+        )
+        liquido = max(0.0, liquido)
+    soma = liquido + tarifas_fin + seguros_fin + contrato.iof_total
     diferenca = round(contrato.valor_total_financiado - soma, 2)
     return abs(diferenca) <= tolerancia, diferenca
 
