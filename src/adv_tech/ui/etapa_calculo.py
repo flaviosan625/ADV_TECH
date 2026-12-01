@@ -29,8 +29,13 @@ def _exibir_resultado() -> None:
 
     c1, c2, c3 = st.columns(3)
     c1.metric("Valor da Causa", moeda(resultado.valor_causa))
-    c2.metric("Restituição Seguros", moeda(resultado.total_restituicao_seguro))
-    c3.metric("Restituição Tarifas", moeda(resultado.total_restituicao_tarifas))
+    c2.metric("Seguro prestamista", moeda(resultado.total_premios_prestamista))
+    c3.metric("Tarifas questionadas identificadas", moeda(resultado.total_tarifas_impugnadas))
+    if resultado.total_premios_outros_seguros > 0:
+        st.caption(
+            "Outros seguros identificados: "
+            f"{moeda(resultado.total_premios_outros_seguros)}"
+        )
 
     if resultado.alerta_abusividade_bacen:
         razao = resultado.razao_juros
@@ -58,14 +63,14 @@ def _exibir_resultado() -> None:
     with st.expander("Memória do Valor da Causa (Art. 292 CPC)"):
         st.markdown(f"- **Cenário base**: {resultado.cenario_base_valor_causa}")
         st.markdown(f"- **Parcelas pagas**: {resultado.parcelas_pagas}")
+        base = next(c for c in resultado.cenarios if c.codigo == resultado.cenario_base_valor_causa)
+        fator = 2 if resultado.dobro_cdc_aplicado else 1
+        st.markdown(f"- **Diferença das parcelas pagas**: {moeda(base.restituicao_vencidas * fator)}")
         st.markdown(f"- **Meses vincendas**: {resultado.meses_vincendas_valor_causa}")
         st.markdown(f"- **Restituição direta seguro**: {moeda(resultado.restituicao_direta_seguro)}")
         st.markdown(f"- **Economia vincendas**: {moeda(resultado.economia_vincendas_valor_causa)}")
         if resultado.dobro_cdc_aplicado:
             st.info("Repetição em dobro (Art. 42 CDC) aplicada nas vencidas.")
-
-    if resultado.faixa_alvo_6000_6500:
-        st.info("Valor da causa na faixa-alvo R$ 6.000 – R$ 6.500")
 
 
 def renderizar() -> None:
@@ -82,30 +87,47 @@ def renderizar() -> None:
     if st.session_state.resultado_calculo is None:
         st.markdown("Configure os parâmetros e execute o cálculo revisional.")
 
-        parcelas_pagas = st.number_input(
+        c1, c2 = st.columns(2)
+        parcelas_pagas = c1.number_input(
             "Parcelas já pagas",
             value=st.session_state.parcelas_pagas,
             min_value=0,
             max_value=contrato.prazo_meses,
             step=1,
         )
+        incluir_dobro = c2.checkbox("Calcular restituição em dobro")
         st.session_state.parcelas_pagas = int(parcelas_pagas)
+        confirmar_zero = True
+        if parcelas_pagas == 0:
+            confirmar_zero = st.checkbox("Confirmo que nenhuma parcela foi paga")
+        confirmar_price = True
+        if contrato.sistema_amortizacao == "nao_informado":
+            confirmar_price = st.checkbox("Confirmo usar Price apenas como hipótese, pois a CCB não informa o sistema")
 
-        fonte_bacen = st.radio(
-            "Fonte da taxa BACEN",
-            ["Consultar API BACEN automaticamente", "Informar taxa manualmente", "Pular comparativo BACEN"],
-            index=0,
-        )
-
+        fonte_bacen = "Consultar API BACEN automaticamente"
         taxa_manual = None
-        if fonte_bacen == "Informar taxa manualmente":
-            taxa_manual = st.number_input(
-                "Taxa BACEN mensal (%)", value=0.0, format="%.4f", min_value=0.0
+        with st.expander("Opções técnicas"):
+            fonte_bacen = st.radio(
+                "Fonte da taxa BACEN",
+                [
+                    "Consultar API BACEN automaticamente",
+                    "Informar taxa manualmente",
+                    "Pular comparativo BACEN",
+                ],
+                index=0,
             )
-
-        incluir_dobro = st.checkbox("Incluir repetição em dobro (Art. 42, CDC)")
+            if fonte_bacen == "Informar taxa manualmente":
+                taxa_manual = st.number_input(
+                    "Taxa BACEN mensal (%)", value=0.0, format="%.4f", min_value=0.0
+                )
 
         if st.button("Calcular", type="primary", use_container_width=True):
+            if not confirmar_zero:
+                st.error("Informe as parcelas já pagas ou confirme que ainda não houve pagamento.")
+                return
+            if not confirmar_price:
+                st.error("Confirme a hipótese de amortização ou corrija o sistema na revisão da CCB.")
+                return
             try:
                 from adv_tech.calculo import calcular
 
@@ -130,6 +152,7 @@ def renderizar() -> None:
             except (ValueError, TypeError, ArithmeticError) as e:
                 st.error(f"Erro no cálculo: {e}")
     else:
+        resultado = st.session_state.resultado_calculo
         _exibir_resultado()
 
         col1, col2 = st.columns(2)
@@ -138,9 +161,16 @@ def renderizar() -> None:
                 voltar_etapa()
                 st.rerun()
         with col2:
-            if st.button("Prosseguir para Geração", type="primary", use_container_width=True):
+            if st.button(
+                "Prosseguir para Geração",
+                type="primary",
+                use_container_width=True,
+                disabled=not resultado.equacao_valida or resultado.valor_causa <= 0,
+            ):
                 avancar_etapa()
                 st.rerun()
+        if not resultado.equacao_valida or resultado.valor_causa <= 0:
+            st.warning("Revise os valores da CCB e os encargos na etapa anterior antes de gerar documentos.")
 
         if st.button("Recalcular com outros parâmetros"):
             st.session_state.resultado_calculo = None

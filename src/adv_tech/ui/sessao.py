@@ -11,7 +11,7 @@ from adv_tech.extrator_ccb.schemas import ContratoExtraido
 CHAVES_POR_ETAPA: dict[int, list[str]] = {
     1: ["caminho_pdf_temp", "nome_arquivo_pdf"],
     2: ["contrato_extraido", "resultado_pdf", "profissao_cliente", "domicilio_cidade", "domicilio_uf"],
-    3: ["contrato_validado"],
+    3: ["contrato_validado", "erros_validacao"],
     4: ["resultado_calculo", "taxa_bacen", "parcelas_pagas"],
     5: ["dados_autor", "dados_patrono", "caminho_peticao", "caminho_laudo"],
 }
@@ -23,6 +23,7 @@ DEFAULTS: dict[str, object] = {
     "contrato_extraido": None,
     "resultado_pdf": None,
     "contrato_validado": None,
+    "erros_validacao": None,
     "resultado_calculo": None,
     "taxa_bacen": None,
     "dados_autor": None,

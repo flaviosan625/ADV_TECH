@@ -62,8 +62,10 @@ class ResultadoCalculo(BaseModel):
     parcela_original: float
     parcela_recalculada_sem_seguro: float
     parcela_recalculada_sem_seguro_tarifas: float
-    total_restituicao_seguro: float
-    total_restituicao_tarifas: float
+    total_premios_seguro: float
+    total_premios_prestamista: float = 0.0
+    total_premios_outros_seguros: float = 0.0
+    total_tarifas_impugnadas: float
     iof_proporcional_seguro: float = 0.0
     iof_proporcional_seguro_tarifas: float = 0.0
     taxa_media_bacen: float | None = None
@@ -73,7 +75,6 @@ class ResultadoCalculo(BaseModel):
     ressalva_tema_1378_stj: str = ""
     valor_incontroverso: float
     valor_causa: float
-    faixa_alvo_6000_6500: bool = False
     cenarios: list[CenarioCalculo] = Field(default_factory=list)
     pro_rata: float | None = None
     parcelas_pagas: int = 0
@@ -202,6 +203,10 @@ def _montar_cenario(
         else contrato.valor_parcela
     )
     parcela_nova = _primeira_parcela_sistema(sistema, novo_principal, taxa_mensal_pct, prazo)
+    if sistema == "price" and parcela_ref + 0.01 < parcela_nova:
+        raise ValueError(
+            "A parcela informada é menor que a parcela recalculada; confira valor, prazo e taxa da CCB"
+        )
     economia_mensal = round(max(0.0, parcela_ref - parcela_nova), 2)
 
     if sistema == "sac":
@@ -251,6 +256,10 @@ def calcular(
     incluir_dobro_cdc: bool = False,
 ) -> ResultadoCalculo:
     """Executa cálculos revisionais completos a partir de um ContratoExtraido (Issue #15)."""
+    if contrato.valor_total_financiado <= 0 or contrato.valor_parcela <= 0 or contrato.prazo_meses <= 0:
+        raise ValueError("Total financiado, parcela e prazo devem ser positivos para calcular")
+    if any(s.valor_premio <= 0 for s in contrato.seguros):
+        raise ValueError("Confirme o valor positivo de cada seguro antes de calcular")
     equacao_valida, diferenca_equacao = validar_equacao_ccb(contrato)
 
     seguros_fin = round(sum(s.valor_premio for s in contrato.seguros if s.financiado_junto), 2)
@@ -258,6 +267,19 @@ def calcular(
         sum(s.valor_premio for s in contrato.seguros if not s.financiado_junto), 2
     )
     total_seguros = round(seguros_fin + seguros_nao_fin, 2)
+    seguros_prestamista = [
+        seguro
+        for seguro in contrato.seguros
+        if seguro.categoria in {"prestamista", "protecao_financeira"}
+    ]
+    total_prestamista = round(
+        sum(seguro.valor_premio for seguro in seguros_prestamista),
+        2,
+    )
+    total_outros_seguros = round(
+        max(0.0, total_seguros - total_prestamista),
+        2,
+    )
 
     categorias_alvo = set(categorias_tarifas_impugnadas)
     tarifas_impugnadas_fin = round(
@@ -283,7 +305,9 @@ def calcular(
     iof_prop_b = calcular_iof_proporcional(contrato.iof_total, expurgo_b, base_sem_iof)
     principal_b = round(max(0.0, contrato.valor_total_financiado - expurgo_b - iof_prop_b), 2)
 
-    parcelas_pagas_validas = max(0, min(parcelas_pagas, contrato.prazo_meses))
+    if not 0 <= parcelas_pagas <= contrato.prazo_meses:
+        raise ValueError("Parcelas pagas deve estar entre zero e o prazo da CCB")
+    parcelas_pagas_validas = parcelas_pagas
     cenario_a = _montar_cenario(
         "A",
         "Expurgo de seguros financiados e IOF proporcional",
@@ -397,8 +421,10 @@ def calcular(
         parcela_original=contrato.valor_parcela,
         parcela_recalculada_sem_seguro=cenario_a.parcela_recalculada,
         parcela_recalculada_sem_seguro_tarifas=cenario_b.parcela_recalculada,
-        total_restituicao_seguro=round(total_seguros * fator_cdc, 2),
-        total_restituicao_tarifas=round(tarifas_impugnadas_fin * fator_cdc, 2),
+        total_premios_seguro=total_seguros,
+        total_premios_prestamista=total_prestamista,
+        total_premios_outros_seguros=total_outros_seguros,
+        total_tarifas_impugnadas=tarifas_impugnadas_fin,
         iof_proporcional_seguro=iof_prop_a,
         iof_proporcional_seguro_tarifas=iof_prop_b,
         taxa_media_bacen=taxa_bacen,
@@ -408,7 +434,6 @@ def calcular(
         ressalva_tema_1378_stj=ressalva_1378,
         valor_incontroverso=valor_incontroverso,
         valor_causa=valor_causa,
-        faixa_alvo_6000_6500=(6000.0 <= valor_causa <= 6500.0),
         cenarios=cenarios,
         pro_rata=pro_rata_val,
         parcelas_pagas=parcelas_pagas_validas,

@@ -109,8 +109,10 @@ def test_equacao_ccb_banco_bv_fecha_exato() -> None:
     # Elimina o erro aritmético da petição manual (4.747,94 -> 4.746,94)
     assert resultado.encargos_acessorios_sem_iof == 4746.94
     assert resultado.encargos_acessorios_com_iof == 5689.22
-    assert resultado.total_restituicao_seguro == 2575.49
-    assert resultado.total_restituicao_tarifas == 2171.45
+    assert resultado.total_premios_seguro == 2575.49
+    assert resultado.total_premios_prestamista == 2066.14
+    assert resultado.total_premios_outros_seguros == 509.35
+    assert resultado.total_tarifas_impugnadas == 2171.45
     assert resultado.capitalizacao_duodecuplo is True
 
 
@@ -132,7 +134,33 @@ def test_cenarios_abc_e_bacen_caso_bv() -> None:
     assert res.alerta_abusividade_bacen is False  # 1.15x < 1.5x
     assert "Tema 1.378 STJ" in res.ressalva_tema_1378_stj
     assert res.valor_incontroverso == res.cenarios[2].parcela_recalculada
-    assert res.faixa_alvo_6000_6500 is True
+    base = res.cenarios[-1]
+    assert res.valor_causa == round(
+        2 * base.restituicao_vencidas + res.economia_vincendas_valor_causa, 2
+    )
+    assert res.total_premios_seguro == 2575.49  # dobro só nas parcelas já pagas
+
+
+def test_parcelas_pagas_nao_podem_ser_descartadas_silenciosamente() -> None:
+    ccb = _ccb_banco_bv_real()
+    sem_pagas = calcular(ccb, parcelas_pagas=0, taxa_bacen_mensal_pct=1.98)
+    oito_pagas = calcular(ccb, parcelas_pagas=8, taxa_bacen_mensal_pct=1.98)
+    assert sem_pagas.valor_causa == 2701.56
+    assert oito_pagas.valor_causa == 4502.60
+    assert round(oito_pagas.valor_causa - sem_pagas.valor_causa, 2) == 1801.04
+    with pytest.raises(ValueError, match="Parcelas pagas"):
+        calcular(ccb, parcelas_pagas=49)
+    with pytest.raises(ValueError, match="Parcelas pagas"):
+        calcular(ccb, parcelas_pagas=-1)
+
+
+def test_campos_incompletos_nao_geram_valor_da_causa_enganoso() -> None:
+    ccb = _ccb_banco_bv_real()
+    with pytest.raises(ValueError, match="parcela recalculada"):
+        calcular(ccb.model_copy(update={"valor_parcela": 100.0}), parcelas_pagas=8)
+    seguros_sem_valor = [s.model_copy(update={"valor_premio": 0.0}) for s in ccb.seguros]
+    with pytest.raises(ValueError, match="cada seguro"):
+        calcular(ccb.model_copy(update={"seguros": seguros_sem_valor}), parcelas_pagas=8)
 
 
 def test_tabela_price_e_sac_zeram_saldo() -> None:

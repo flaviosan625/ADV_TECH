@@ -215,13 +215,14 @@ def criar_template() -> Path:
         "A memória técnica anexa discrimina os cenários de recálculo."
     )
     par(
-        "A restituição estimada dos seguros é {{ resultado.total_restituicao_seguro | moeda }} "
-        "e a das tarifas é {{ resultado.total_restituicao_tarifas | moeda }}. "
+        "Os prêmios de seguros identificados somam {{ resultado.total_premios_seguro | moeda }} "
+        "e as tarifas questionadas identificadas somam {{ resultado.total_tarifas_impugnadas | moeda }}. "
         "O IOF proporcional expurgado foi {{ resultado.iof_proporcional_seguro | moeda }} "
         "no cenário A e {{ resultado.iof_proporcional_seguro_tarifas | moeda }} no cenário B."
     )
+    par("Esses valores são encargos de origem, não restituições adicionais à diferença das parcelas.")
     tag("{%p if resultado.dobro_cdc_aplicado %}")
-    par("Os totais de restituição direta acima consideram a hipótese de repetição em dobro.")
+    par("A hipótese de repetição em dobro foi aplicada apenas às diferenças das parcelas pagas e ao seguro pago diretamente.")
     tag("{%p endif %}")
     tag("{%p if resultado.pro_rata is not none %}")
     par("Restituição proporcional estimada do seguro: {{ resultado.pro_rata | moeda }}.")

@@ -293,8 +293,8 @@ def gerar_laudo_pdf(
         f"cenário B {moeda(resultado.iof_proporcional_seguro_tarifas)}.", estilos["corpo"],
     ))
     adicionar(_par(
-        f"Restituição estimada de seguros: {moeda(resultado.total_restituicao_seguro)}. "
-        f"Restituição estimada de tarifas: {moeda(resultado.total_restituicao_tarifas)}. "
+        f"Prêmios de seguros identificados: {moeda(resultado.total_premios_seguro)}. "
+        f"Tarifas questionadas identificadas: {moeda(resultado.total_tarifas_impugnadas)}. "
         "Esses totais podem considerar repetição em dobro, conforme os parâmetros do cálculo.",
         estilos["corpo"],
     ))
