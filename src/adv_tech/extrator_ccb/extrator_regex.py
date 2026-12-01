@@ -13,6 +13,7 @@ from adv_tech.extrator_ccb.normalizador import (
 )
 from adv_tech.extrator_ccb.schemas import (
     ContratoExtraido,
+    DadosCliente,
     SeguroExtraido,
     TarifaAcessoria,
 )
@@ -71,6 +72,14 @@ _RE_CCB_NUM = re.compile(
     re.IGNORECASE,
 )
 _RE_AMORT = re.compile(r"(Tabela\s*Price|PRICE|SAC|Amortiza[çc][ãa]o\s*Constante)", re.IGNORECASE)
+
+_RE_CPF = re.compile(r"\d{3}\.\d{3}\.\d{3}-\d{2}")
+_RE_CEP = re.compile(r"\d{5}-\d{3}")
+_RE_ESTADO_CIVIL = re.compile(
+    r"\b(solteir[oa]|casad[oa]|divorciad[oa]|vi[úu]v[oa]|uni[ãa]o\s*est[áa]vel)\b",
+    re.IGNORECASE,
+)
+_RE_UF = re.compile(r"\b(AC|AL|AM|AP|BA|CE|DF|ES|GO|MA|MG|MS|MT|PA|PB|PE|PI|PR|RJ|RN|RO|RR|RS|SC|SE|SP|TO)\b")
 
 _TERMOS_SEGURO = re.compile(
     r"(prestamista|prote[çc][ãa]o\s*financeira|acidentes?\s*pessoais|"
@@ -223,6 +232,72 @@ def _extrair_tarifas_do_texto(texto: str) -> list[TarifaAcessoria]:
     return tarifas
 
 
+def _extrair_dados_cliente(texto: str) -> DadosCliente:
+    """Extrai dados pessoais do cliente/devedor do texto do contrato."""
+    cliente = DadosCliente()
+
+    cpfs = _RE_CPF.findall(texto)
+    if cpfs:
+        cliente.cpf = cpfs[0]
+
+    m_civil = _RE_ESTADO_CIVIL.search(texto)
+    if m_civil:
+        cliente.estado_civil = m_civil.group(1).strip()
+
+    ceps = _RE_CEP.findall(texto)
+    if ceps:
+        cliente.cep = ceps[0]
+
+    nome_padroes = [
+        re.compile(
+            r"(?:emitente|devedor|comprador|cliente|mutu[áa]rio|financiad[oa]|contratante)"
+            r"\s*[:\-]?\s*([A-ZÀ-Ú][A-ZÀ-Ú\s]{5,50})",
+            re.IGNORECASE,
+        ),
+        re.compile(r"(?:nome|Sr\.?a?)\s*[:\-]?\s*([A-ZÀ-Ú][A-ZÀ-Ú\s]{5,50})"),
+    ]
+    for padrao in nome_padroes:
+        m = padrao.search(texto)
+        if m:
+            nome = m.group(1).strip()
+            if len(nome.split()) >= 2:
+                cliente.nome = nome.title()
+                break
+
+    prof_padroes = [
+        re.compile(
+            r"(?:profiss[ãa]o|atividade)\s*[:\-]?\s*([A-Za-zÀ-ú\s]{3,40}?)(?:\s*[,;\n]|\s+(?:estado|CPF|RG|nascid))",
+            re.IGNORECASE,
+        ),
+    ]
+    for padrao in prof_padroes:
+        m = padrao.search(texto)
+        if m:
+            prof = m.group(1).strip()
+            if len(prof) > 2:
+                cliente.profissao = prof.title()
+                break
+
+    end_padroes = [
+        re.compile(
+            r"(?:endere[çc]o|residente|domicili[oa]d[oa])\s*[:\-]?\s*(?:em\s+|na?\s+)?(.{10,120}?\d{5}-\d{3})",
+            re.IGNORECASE,
+        ),
+    ]
+    for padrao in end_padroes:
+        m = padrao.search(texto)
+        if m:
+            end = m.group(1).strip()
+            cliente.endereco = end
+            break
+
+    ufs = _RE_UF.findall(texto[500:2000])
+    if ufs:
+        cliente.uf = ufs[0]
+
+    return cliente
+
+
 def extrair_ccb_regex(
     caminho_pdf: str | Path,
     *,
@@ -312,7 +387,11 @@ def extrair_ccb_regex(
     if not tarifas:
         tarifas = _extrair_tarifas_do_texto(texto_completo)
 
+    # --- Dados do cliente ---
+    cliente = _extrair_dados_cliente(texto_completo)
+
     contrato = ContratoExtraido(
+        cliente=cliente,
         instituicao_financeira=instituicao,
         numero_contrato_ccb=numero_ccb,
         data_contratacao=data_contratacao,

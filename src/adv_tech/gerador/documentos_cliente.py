@@ -95,10 +95,10 @@ def gerar_contrato_prestacao(
 
     _add_mixed(doc, [
         ("CONTRATANTE: ", True),
-        (f"{autor.nome_completo}, brasileir{g['o_a']}, "
+        ((f"{autor.nome_completo}, brasileir{g['o_a']}, "
          f"{g['inscrito_a']} no CPF sob o nº {autor.cpf}, "
          f"{g['residente']} e {g['domiciliado_a']} "
-         f"na {autor.endereco}, CEP {autor.cep}, {autor.cidade}/{autor.uf}.", False),
+         f"na {autor.endereco}, CEP {autor.cep}, {autor.cidade}/{autor.uf}."), False),
     ])
 
     _add_mixed(doc, [
@@ -119,13 +119,13 @@ def gerar_contrato_prestacao(
          f"d{g['o_a']} CONTRATANTE, visando o requerimento de cancelamento do "
          .format(g="o(a)"), False),
         ("Seguro Prestamista ", True),
-        (f"vinculado ao contrato de financiamento nº ", False),
+        ("vinculado ao contrato de financiamento nº ", False),
         (f"{contrato.numero_contrato_ccb}", True),
-        (f", firmado junto à instituição financeira ", False),
+        (", firmado junto à instituição financeira ", False),
         (f"{banco}", True),
-        (f"{' e seguradora ' + seguradora if seguradora else ''}"
+        ((f"{' e seguradora ' + seguradora if seguradora else ''}"
          ", bem como o pedido de restituição/estorno dos valores pagos "
-         "indevidamente ou proporcionais ao período não utilizado.", False),
+         "indevidamente ou proporcionais ao período não utilizado."), False),
     ])
 
     _add_mixed(doc, [
@@ -140,7 +140,7 @@ def gerar_contrato_prestacao(
     )
     _add_paragraph(
         doc,
-        f"2.2. O(A) CONTRATANTE compromete-se a fornecer todos os documentos "
+        "2.2. O(A) CONTRATANTE compromete-se a fornecer todos os documentos "
         "solicitados (cópia do contrato, documento de identificação, comprovante "
         "de residência e dados bancários) e a assinar a procuração específica anexa "
         "antes do início das tratativas, abstendo-se de negociar diretamente com o "
@@ -201,17 +201,17 @@ def gerar_contrato_prestacao(
 
     _add_mixed(doc, [
         ("CLÁUSULA 5ª – DO PRAZO E RESCISÃO ", True),
-        ("O presente contrato vigorará até a conclusão do pedido administrativo "
+        (("O presente contrato vigorará até a conclusão do pedido administrativo "
          "e a consequente quitação dos honorários previstos na Cláusula 3ª. Não "
          "havendo êxito no cancelamento ou na restituição de valores, nenhum valor "
-         "será devido pelo(a) CONTRATANTE ao(à) CONTRATADO(A).", False),
+         "será devido pelo(a) CONTRATANTE ao(à) CONTRATADO(A)."), False),
     ])
 
     _add_mixed(doc, [
         ("CLÁUSULA 6ª – DO FORO ", True),
-        (f"Para dirimir quaisquer controvérsias oriundas deste contrato, as partes "
+        ((f"Para dirimir quaisquer controvérsias oriundas deste contrato, as partes "
          f"elegem o foro da Comarca de {autor.cidade}/{autor.uf}, renunciando a "
-         "qualquer outro, por mais privilegiado que seja.", False),
+         "qualquer outro, por mais privilegiado que seja."), False),
     ])
 
     doc.add_paragraph()
@@ -294,29 +294,29 @@ def gerar_procuracao(
 
     _add_mixed(doc, [
         ("OUTORGANTE: ", True),
-        (f"{autor.nome_completo}, brasileir{g['o_a']}, "
+        ((f"{autor.nome_completo}, brasileir{g['o_a']}, "
          f"{g['inscrito_a']} no CPF sob o nº {autor.cpf}, "
          f"{g['residente']} e {g['domiciliado_a']} "
-         f"na {autor.endereco}, CEP {autor.cep}, {autor.cidade}/{autor.uf}.", False),
+         f"na {autor.endereco}, CEP {autor.cep}, {autor.cidade}/{autor.uf}."), False),
     ])
 
     _add_mixed(doc, [
         ("OUTORGADO(A): ", True),
-        (f"{patrono.nome}, inscrit{g['o_a']} na OAB/{patrono.oab_uf} "
-         f"sob o nº {patrono.oab_numero}.", False),
+        ((f"{patrono.nome}, inscrit{g['o_a']} na OAB/{patrono.oab_uf} "
+         f"sob o nº {patrono.oab_numero}."), False),
     ])
 
     _add_mixed(doc, [
         ("PODERES: ", True),
-        ("Pelo presente instrumento particular de procuração, o(a) OUTORGANTE "
+        (("Pelo presente instrumento particular de procuração, o(a) OUTORGANTE "
          "nomeia e constitui seu(sua) bastante procurador(a) o(a) OUTORGADO(A) "
          "acima qualificado(a), conferindo-lhe poderes específicos e especiais "
-         "para representá-lo(a) perante o(a) ", False),
+         "para representá-lo(a) perante o(a) "), False),
         (f"{banco}", True),
-        (f"{', a ' + seguradora if seguradora else ''}"
+        ((f"{', a ' + seguradora if seguradora else ''}"
          ", bem como perante órgãos de defesa do consumidor e fiscalização "
          "(Procon, Banco Central do Brasil, SUSEP e plataforma Consumidor.gov.br), "
-         "com a finalidade exclusiva de:", False),
+         "com a finalidade exclusiva de:"), False),
     ])
 
     _add_paragraph(
@@ -343,10 +343,10 @@ def gerar_procuracao(
         dados_bancarios = f" (Banco {banco_autor}, Agência {agencia_autor}, Conta {conta_autor})"
 
     _add_mixed(doc, [
-        ("4. Indicar que eventuais valores a serem restituídos em espécie deverão "
-         "ser creditados ", False),
-        (f"exclusivamente em conta bancária de titularidade d{g['o_a']} "
-         f"{g['proprio_a']} OUTORGANTE", True),
+        (("4. Indicar que eventuais valores a serem restituídos em espécie deverão "
+         "ser creditados "), False),
+        ((f"exclusivamente em conta bancária de titularidade d{g['o_a']} "
+         f"{g['proprio_a']} OUTORGANTE"), True),
         (f"{dados_bancarios}, vedado o recebimento em conta de terceiros.", False),
     ])
 

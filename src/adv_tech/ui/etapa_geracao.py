@@ -15,6 +15,15 @@ UFS = [
     "SE", "SP", "TO",
 ]
 
+_TEXTO_GRATUIDADE = (
+    "Desejando obter os benefícios da \"Justiça Gratuita\", declara, sob as "
+    "penas da lei, que não possui recursos suficientes para pagar custas "
+    "processuais sem prejuízo do sustento próprio e da família, pelo que, "
+    "nos termos da Lei nº 1.060 de 05 de fevereiro de 1950 c/c os artigos "
+    "98 e 99 e seus incisos/parágrafos, ambos do Código de Processo Civil, "
+    "faz jus aos benefícios da gratuidade da Justiça."
+)
+
 
 def renderizar() -> None:
     st.header("5. Geração de Documentos")
@@ -28,28 +37,45 @@ def renderizar() -> None:
             st.rerun()
         return
 
+    cli = contrato.cliente
+
     col_autor, col_patrono = st.columns(2)
 
     with col_autor:
-        st.subheader("Dados do Autor")
-        nome = st.text_input("Nome completo", key="autor_nome")
-        genero = st.selectbox("Gênero", ["F", "M"], format_func=lambda g: "Feminino" if g == "F" else "Masculino", key="autor_genero")
-        cpf = st.text_input("CPF", key="autor_cpf")
+        st.subheader("Dados do Autor (do contrato)")
+        nome = st.text_input(
+            "Nome completo",
+            value=cli.nome or "",
+            key="autor_nome",
+        )
+        genero = st.selectbox(
+            "Gênero", ["F", "M"],
+            format_func=lambda g: "Feminino" if g == "F" else "Masculino",
+            key="autor_genero",
+        )
+        cpf = st.text_input("CPF", value=cli.cpf or "", key="autor_cpf")
         profissao = st.text_input(
             "Profissão",
-            value=st.session_state.get("profissao_cliente", ""),
+            value=cli.profissao or st.session_state.get("profissao_cliente", ""),
             key="autor_profissao",
         )
-        estado_civil = st.text_input("Estado civil (radical)", placeholder="ex: casad, solteir", key="autor_estado_civil")
-        endereco = st.text_input("Endereço completo", key="autor_endereco")
-        c1, c2, c3 = st.columns(3)
-        cep = c1.text_input("CEP", key="autor_cep")
-        cidade = c2.text_input(
-            "Cidade",
-            value=st.session_state.get("domicilio_cidade", ""),
-            key="autor_cidade",
+        estado_civil = st.text_input(
+            "Estado civil",
+            value=cli.estado_civil or "",
+            placeholder="ex: solteiro, casada",
+            key="autor_estado_civil",
         )
-        uf_idx = UFS.index(st.session_state.get("domicilio_uf", "").upper()) if st.session_state.get("domicilio_uf", "").upper() in UFS else 10
+        endereco = st.text_input(
+            "Endereço completo",
+            value=cli.endereco or "",
+            key="autor_endereco",
+        )
+        c1, c2, c3 = st.columns(3)
+        cep = c1.text_input("CEP", value=cli.cep or "", key="autor_cep")
+        cidade_default = cli.cidade or st.session_state.get("domicilio_cidade", "")
+        cidade = c2.text_input("Cidade", value=cidade_default, key="autor_cidade")
+        uf_default = cli.uf or st.session_state.get("domicilio_uf", "")
+        uf_idx = UFS.index(uf_default.upper()) if uf_default.upper() in UFS else 10
         uf = c3.selectbox("UF", UFS, index=uf_idx, key="autor_uf")
 
     with col_patrono:
@@ -68,13 +94,24 @@ def renderizar() -> None:
 
     fundamento_gratuidade = ""
     if justica_gratuita:
-        fundamento_gratuidade = st.text_area("Fundamento da gratuidade", key="fund_gratuidade")
+        fundamento_gratuidade = st.text_area(
+            "Fundamento da gratuidade",
+            value=_TEXTO_GRATUIDADE,
+            height=120,
+            key="fund_gratuidade",
+        )
     fundamento_tutela = ""
     if tutela:
         fundamento_tutela = st.text_area("Fundamento da tutela", key="fund_tutela")
 
-    endereco_reu = st.text_input("Endereço do réu (opcional — usa catálogo se vazio)", key="endereco_reu")
-    foro_manual = st.checkbox("Confirmar foro manualmente (CEP não catalogado)", key="foro_manual")
+    endereco_reu = st.text_input(
+        "Endereço do réu (opcional — usa catálogo se vazio)",
+        key="endereco_reu",
+    )
+    foro_manual = st.checkbox(
+        "Confirmar foro manualmente (CEP não catalogado)",
+        key="foro_manual",
+    )
 
     st.divider()
 

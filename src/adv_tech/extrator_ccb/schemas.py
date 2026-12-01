@@ -113,9 +113,23 @@ class BemOperacao(BaseModel):
     renavam: str = ""
 
 
+class DadosCliente(BaseModel):
+    """Dados pessoais do cliente/devedor extraídos da CCB."""
+
+    nome: str = ""
+    cpf: str = ""
+    profissao: str = ""
+    estado_civil: str = ""
+    endereco: str = ""
+    cep: str = ""
+    cidade: str = ""
+    uf: str = ""
+
+
 class ContratoExtraido(BaseModel):
     """Schema canônico multi-financeiras para CCBs."""
 
+    cliente: DadosCliente = Field(default_factory=DadosCliente)
     instituicao_financeira: InstituicaoFinanceira = Field(
         default_factory=InstituicaoFinanceira
     )
