@@ -377,6 +377,9 @@ def extrair_ccb_regex(
     m_anual = _RE_TAXA_ANUAL.search(texto_completo)
     taxa_anual = _parse_pct(_first_group(m_anual)) if m_anual else 0.0
 
+    if (taxa_mensal < 0.5 and taxa_anual > 5.0) or (taxa_mensal == 0.0 and taxa_anual > 0):
+        taxa_mensal = round(((1 + taxa_anual / 100) ** (1 / 12) - 1) * 100, 4)
+
     m_cet_m = _RE_CET_MENSAL.search(texto_completo)
     cet_mensal = _parse_pct(_first_group(m_cet_m)) if m_cet_m else 0.0
 
