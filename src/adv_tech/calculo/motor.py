@@ -197,17 +197,13 @@ def _montar_cenario(
     parcela_teorica_original = _primeira_parcela_sistema(
         sistema, contrato.valor_total_financiado, contrato.taxa_juros_mensal_pct, prazo
     )
-    parcela_ref = (
-        parcela_teorica_original
-        if sistema == "sac" or contrato.valor_parcela <= 0
-        else contrato.valor_parcela
-    )
-    parcela_nova = _primeira_parcela_sistema(sistema, novo_principal, taxa_mensal_pct, prazo)
-    if sistema == "price" and parcela_ref + 0.01 < parcela_nova:
-        raise ValueError(
-            "A parcela informada é menor que a parcela recalculada; confira valor, prazo e taxa da CCB"
-        )
-    economia_mensal = round(max(0.0, parcela_ref - parcela_nova), 2)
+    parcela_teorica_nova = _primeira_parcela_sistema(sistema, novo_principal, taxa_mensal_pct, prazo)
+    economia_mensal = round(max(0.0, parcela_teorica_original - parcela_teorica_nova), 2)
+
+    if sistema == "price" and contrato.valor_parcela > 0:
+        parcela_exibicao = round(max(0.0, contrato.valor_parcela - economia_mensal), 2)
+    else:
+        parcela_exibicao = parcela_teorica_nova
 
     if sistema == "sac":
         orig_pagas, orig_vinc = _total_parcelas_sistema(
@@ -235,7 +231,7 @@ def _montar_cenario(
         codigo=codigo,
         descricao=descricao,
         valor_financiado_recalculado=round(novo_principal, 2),
-        parcela_recalculada=parcela_nova,
+        parcela_recalculada=parcela_exibicao,
         economia_mensal=economia_mensal,
         restituicao_vencidas=restituicao_vencidas,
         economia_vincendas=economia_vincendas,

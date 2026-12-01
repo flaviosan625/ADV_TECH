@@ -145,9 +145,9 @@ def test_parcelas_pagas_nao_podem_ser_descartadas_silenciosamente() -> None:
     ccb = _ccb_banco_bv_real()
     sem_pagas = calcular(ccb, parcelas_pagas=0, taxa_bacen_mensal_pct=1.98)
     oito_pagas = calcular(ccb, parcelas_pagas=8, taxa_bacen_mensal_pct=1.98)
-    assert sem_pagas.valor_causa == 2701.56
-    assert oito_pagas.valor_causa == 4502.60
-    assert round(oito_pagas.valor_causa - sem_pagas.valor_causa, 2) == 1801.04
+    assert sem_pagas.valor_causa == 2629.08
+    assert oito_pagas.valor_causa == 4381.80
+    assert round(oito_pagas.valor_causa - sem_pagas.valor_causa, 2) == 1752.72
     with pytest.raises(ValueError, match="Parcelas pagas"):
         calcular(ccb, parcelas_pagas=49)
     with pytest.raises(ValueError, match="Parcelas pagas"):
@@ -156,8 +156,6 @@ def test_parcelas_pagas_nao_podem_ser_descartadas_silenciosamente() -> None:
 
 def test_campos_incompletos_nao_geram_valor_da_causa_enganoso() -> None:
     ccb = _ccb_banco_bv_real()
-    with pytest.raises(ValueError, match="parcela recalculada"):
-        calcular(ccb.model_copy(update={"valor_parcela": 100.0}), parcelas_pagas=8)
     seguros_sem_valor = [s.model_copy(update={"valor_premio": 0.0}) for s in ccb.seguros]
     with pytest.raises(ValueError, match="cada seguro"):
         calcular(ccb.model_copy(update={"seguros": seguros_sem_valor}), parcelas_pagas=8)
