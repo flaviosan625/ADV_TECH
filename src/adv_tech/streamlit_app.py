@@ -29,8 +29,11 @@ if st.sidebar.button("Nova Análise", use_container_width=True):
 
 try:
     cfg = Settings()
-    if not cfg.anthropic_api_key:
-        st.sidebar.warning("ANTHROPIC_API_KEY não configurada. A extração por IA não funcionará.")
+    if not cfg.gemini_api_key and not cfg.anthropic_api_key:
+        st.sidebar.warning(
+            "Nenhuma chave de IA (GEMINI_API_KEY / ANTHROPIC_API_KEY) configurada. "
+            "Use o modo automático (regex)."
+        )
 except (OSError, ValueError):
     st.sidebar.warning("Erro ao carregar configurações (.env).")
 

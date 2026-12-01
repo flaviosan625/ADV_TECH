@@ -277,3 +277,34 @@ def test_fetch_serie_sgs_fatiado_com_mock() -> None:
 
     assert calls == 2
     assert len(dados) == 2
+
+
+def test_bacen_trata_404_mes_nao_divulgado_e_ordena_por_data() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "bcdata.sgs.25471" in str(request.url):
+            if request.url.params["dataInicial"] == "01/05/2026":
+                return httpx.Response(404, json={"erro": {"statusCode": 404}})
+            return httpx.Response(
+                200,
+                json=[
+                    {"data": "01/04/2026", "valor": "1.99"},
+                    {"data": "01/02/2026", "valor": "2.03"},
+                    {"data": "01/03/2026", "valor": "1.98"},
+                ],
+            )
+        return httpx.Response(
+            200,
+            json=[
+                {"data": "01/02/2026", "valor": "27.28"},
+                {"data": "01/04/2026", "valor": "26.64"},
+            ],
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        detalhe = consultar_bacen_detalhado("veiculo_pf", date(2026, 5, 20), client=client)
+
+    assert detalhe.competencia == "01/04/2026"
+    assert detalhe.taxa_mensal_pct == 1.99
+    assert detalhe.taxa_anual_pct == 26.64
+    # Em maio, a janela não pode recuar para janeiro (> 3 meses de diferença)
+    assert "dataInicial=01/02/2026" in detalhe.fonte_url

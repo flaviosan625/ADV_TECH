@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import calendar
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -12,6 +12,10 @@ from pydantic import BaseModel
 from adv_tech.config import load_yaml_catalog
 
 _DEFAULT_TIMEOUT = 15.0
+_SGS_HEADERS = {
+    "Accept": "application/json",
+    "User-Agent": "ADV_TECH/1.0",
+}
 
 MODALIDADE_TO_CATALOG_KEY: dict[str, str] = {
     "veiculo_pf": "veiculo_pf",
@@ -74,6 +78,12 @@ def fatiar_janelas_10_anos(data_inicial: date, data_final: date) -> list[tuple[d
     return janelas
 
 
+def _primeiro_dia_tres_meses_antes(ini_mes: date) -> date:
+    total_meses = ini_mes.year * 12 + (ini_mes.month - 1) - 3
+    ano, mes0 = divmod(total_meses, 12)
+    return date(ano, mes0 + 1, 1)
+
+
 def fetch_serie_sgs(
     codigo_serie: int,
     data_inicial: date,
@@ -85,7 +95,7 @@ def fetch_serie_sgs(
     janelas = fatiar_janelas_10_anos(data_inicial, data_final)
     registros: list[dict[str, str]] = []
     owns_client = client is None
-    http = client or httpx.Client(timeout=_DEFAULT_TIMEOUT)
+    http = client or httpx.Client(timeout=_DEFAULT_TIMEOUT, headers=_SGS_HEADERS)
     try:
         url = base_url.format(codigo=codigo_serie)
         for ini, fim in janelas:
@@ -94,9 +104,21 @@ def fetch_serie_sgs(
                 "dataInicial": ini.strftime("%d/%m/%Y"),
                 "dataFinal": fim.strftime("%d/%m/%Y"),
             }
-            resp = http.get(url, params=params)
-            resp.raise_for_status()
-            payload = resp.json()
+            payload: Any = None
+            for tentativa in range(2):
+                resp = http.get(url, params=params, headers=_SGS_HEADERS)
+                if resp.status_code == 404:
+                    payload = []
+                    break
+                resp.raise_for_status()
+                try:
+                    payload = resp.json()
+                    break
+                except ValueError:
+                    if tentativa == 1:
+                        raise LookupError(
+                            f"Resposta não-JSON da API BACEN SGS para série {codigo_serie}."
+                        )
             if isinstance(payload, list):
                 registros.extend(payload)
     finally:
@@ -110,7 +132,11 @@ def _extrair_valor_para_competencia(
 ) -> tuple[float, str]:
     if not registros:
         raise LookupError("Nenhum registro retornado pela API BACEN SGS para o período.")
-    ultimo = registros[-1]
+    ordenados = sorted(
+        registros,
+        key=lambda item: datetime.strptime(str(item["data"]), "%d/%m/%Y").date(),
+    )
+    ultimo = ordenados[-1]
     return float(ultimo["valor"]), str(ultimo["data"])
 
 
@@ -130,12 +156,15 @@ def consultar_bacen_detalhado(
     ini_consulta = ini_mes
 
     owns_client = client is None
-    http = client or httpx.Client(timeout=_DEFAULT_TIMEOUT)
+    http = client or httpx.Client(timeout=_DEFAULT_TIMEOUT, headers=_SGS_HEADERS)
     try:
         reg_mensal = fetch_serie_sgs(serie_mensal, ini_mes, fim_mes, client=http, base_url=base_url)
         if not reg_mensal:
-            # Fallback controlado para últimos 90 dias se mês corrente ainda não divulgado
-            ini_consulta = ini_mes - timedelta(days=90)
+            # Fallback controlado respeitando a trava de até 3 meses da validação BACEN
+            ini_consulta = max(
+                ini_mes - timedelta(days=90),
+                _primeiro_dia_tres_meses_antes(ini_mes),
+            )
             reg_mensal = fetch_serie_sgs(
                 serie_mensal, ini_consulta, fim_mes, client=http, base_url=base_url
             )
@@ -151,7 +180,14 @@ def consultar_bacen_detalhado(
                 base_url=base_url,
             )
             if reg_anual:
-                taxa_a, _ = _extrair_valor_para_competencia(reg_anual)
+                par = next(
+                    (item for item in reg_anual if str(item.get("data")) == competencia),
+                    None,
+                )
+                if par is not None:
+                    taxa_a = float(par["valor"])
+                else:
+                    taxa_a, _ = _extrair_valor_para_competencia(reg_anual)
     finally:
         if owns_client:
             http.close()
