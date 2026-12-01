@@ -99,31 +99,35 @@ class ProvedorAnthropic:
 class ProvedorGemini:
     """Extrator estruturado via Google Gemini API (texto + visão)."""
 
+    MODELOS_FALLBACK: tuple[str, ...] = (
+        "gemini-3.8-flash",
+        "gemini-3.5-flash-lite",
+    )
+    _SYSTEM_PROMPT = (
+        "Você é um perito bancário e jurídico brasileiro. Extraia com precisão os dados "
+        "da CCB de qualquer instituição financeira, preservando os nomes literais de "
+        "tarifas e seguros, citando trecho_literal e pagina exata. Nunca invente valores. "
+        "Responda SOMENTE com JSON válido no schema solicitado, sem markdown ou texto extra."
+    )
+
     def __init__(
         self,
         api_key: str | None = None,
-        model: str = "gemini-2.0-flash",
+        model: str = "gemini-3.8-flash",
     ) -> None:
-        import google.generativeai as genai
+        from google import genai
 
-        key = api_key or Settings().gemini_api_key
+        key = (api_key or Settings().gemini_api_key).strip()
         if not key:
             raise ValueError("GEMINI_API_KEY não configurada para extração por IA.")
-        genai.configure(api_key=key)
-        self._model = genai.GenerativeModel(
-            model,
-            system_instruction=(
-                "Você é um perito bancário e jurídico brasileiro. Extraia com precisão os dados "
-                "da CCB de qualquer instituição financeira, preservando os nomes literais de "
-                "tarifas e seguros, citando trecho_literal e pagina exata. Nunca invente valores. "
-                "Responda SOMENTE com JSON válido no schema solicitado, sem markdown ou texto extra."
-            ),
-        )
+        self._client = genai.Client(api_key=key)
+        self._modelos = tuple(dict.fromkeys([model, *self.MODELOS_FALLBACK]))
 
     def extrair(self, resultado_pdf: ResultadoPDF, prompt: str) -> ContratoExtraido:
         """Envia texto + imagens para o Gemini e retorna ContratoExtraido validado."""
         import json
 
+        from google.genai import errors as genai_errors
         from PIL import Image
 
         parts: list[Any] = [prompt]
@@ -132,17 +136,42 @@ class ProvedorGemini:
             f"\n\nRetorne SOMENTE um JSON válido que siga este schema:\n{schema_json}"
         )
 
-        for pag in resultado_pdf.paginas:
-            if not pag.tem_texto and pag.imagem_path:
-                img_path = Path(pag.imagem_path)
-                if img_path.exists():
-                    parts.append(f"Imagem rasterizada da página {pag.numero}:")
-                    parts.append(Image.open(img_path))
+        imagens: list[Image.Image] = []
+        try:
+            for pag in resultado_pdf.paginas:
+                if not pag.tem_texto and pag.imagem_path:
+                    img_path = Path(pag.imagem_path)
+                    if img_path.exists():
+                        with Image.open(img_path) as raw:
+                            img = raw.copy()
+                        imagens.append(img)
+                        parts.append(f"Imagem rasterizada da página {pag.numero}:")
+                        parts.append(img)
 
-        resp = self._model.generate_content(
-            parts,
-            generation_config={"response_mime_type": "application/json"},
-        )
+            resp = None
+            ultimo_erro: Exception | None = None
+            for nome_modelo in self._modelos:
+                try:
+                    resp = self._client.models.generate_content(
+                        model=nome_modelo,
+                        contents=parts,
+                        config={
+                            "system_instruction": self._SYSTEM_PROMPT,
+                            "response_mime_type": "application/json",
+                        },
+                    )
+                    break
+                except (genai_errors.APIError, genai_errors.ServerError) as exc:
+                    ultimo_erro = exc
+                    continue
+
+            if resp is None:
+                raise RuntimeError(
+                    f"Falha ao consultar Gemini ({type(ultimo_erro).__name__}): {ultimo_erro}"
+                ) from ultimo_erro
+        finally:
+            for img in imagens:
+                img.close()
 
         texto_resp = resp.text.strip()
         if texto_resp.startswith("```"):
@@ -262,6 +291,7 @@ __all__ = [
     "ModalidadeCCB",
     "ProvedorAnthropic",
     "ProvedorExtracaoIA",
+    "ProvedorGemini",
     "SeguroExtraido",
     "TarifaAcessoria",
     "extrair_ccb",

@@ -122,6 +122,8 @@ def renderizar() -> None:
                     st.error(f"Erro na extração: {e}")
             elif "Gemini" in metodo:
                 try:
+                    from google.genai.errors import APIError as GeminiAPIError
+
                     from adv_tech.extrator_ccb import ProvedorGemini, extrair_ccb
 
                     with st.spinner(
@@ -142,7 +144,7 @@ def renderizar() -> None:
                     st.error(f"Erro de configuração: {e}")
                 except PermissionError:
                     st.error("PDF criptografado. Informe a senha acima e tente novamente.")
-                except (RuntimeError, OSError) as e:
+                except (RuntimeError, OSError, GeminiAPIError) as e:
                     st.error(f"Erro na extração: {e}")
             else:
                 try:
