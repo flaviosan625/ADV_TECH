@@ -22,29 +22,79 @@ _RE_CNPJ = re.compile(r"\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}")
 _RE_DATA = re.compile(r"\b(\d{2}/\d{2}/\d{4})\b")
 _RE_MOEDA = re.compile(r"R\$\s*([\d.]+,\d{2})")
 _RE_TAXA_MENSAL = re.compile(
-    r"(\d+[.,]\d+)\s*%\s*(?:a\.?\s*m\.?|ao\s*m[eê]s|mensal)", re.IGNORECASE
+    r"(?:"
+    r"(\d+[.,]\d+)\s*%\s*(?:a\.?\s*m\.?|ao\s*m[eê]s|mensal)"
+    r"|"
+    r"(?:mensal|a\.?\s*m\.?)\s*[:\-]?\s*%?\s*(?:a\.?\s*m\.?\s*[:\-]?\s*)?(\d+[.,]\d+)\s*%"
+    r"|"
+    r"(?:taxa\s*(?:de\s*)?juros?\s*mensal)\s*[:\-]?\s*(\d+[.,]\d+)\s*%"
+    r")",
+    re.IGNORECASE,
 )
 _RE_TAXA_ANUAL = re.compile(
-    r"(\d+[.,]\d+)\s*%\s*(?:a\.?\s*a\.?|ao\s*ano|anual)", re.IGNORECASE
+    r"(?:"
+    r"(\d+[.,]\d+)\s*%\s*(?:a\.?\s*a\.?|ao\s*ano|anual)"
+    r"|"
+    r"(?:anual|a\.?\s*a\.?)\s*[:\-]?\s*%?\s*(?:a\.?\s*a\.?\s*[:\-]?\s*)?(\d+[.,]\d+)\s*%"
+    r"|"
+    r"(?:taxa\s*(?:de\s*)?juros?\s*anual)\s*[:\-]?\s*(\d+[.,]\d+)\s*%"
+    r")",
+    re.IGNORECASE,
 )
-_RE_CET_MENSAL = re.compile(r"CET[^%]*?(\d+[.,]\d+)\s*%\s*(?:a\.?\s*m|mensal)", re.IGNORECASE)
-_RE_CET_ANUAL = re.compile(r"CET[^%]*?(\d+[.,]\d+)\s*%\s*(?:a\.?\s*a|anual)", re.IGNORECASE)
-_RE_PRAZO = re.compile(r"(\d+)\s*(?:parcelas?|meses|presta[çc][õo]es)", re.IGNORECASE)
+_RE_CET_MENSAL = re.compile(
+    r"CET[^%]*?(\d+[.,]\d+)\s*%\s*(?:a\.?\s*m|mensal)"
+    r"|"
+    r"CET\s*mensal\s*[:\-]?\s*(\d+[.,]\d+)\s*%",
+    re.IGNORECASE,
+)
+_RE_CET_ANUAL = re.compile(
+    r"CET[^%]*?(\d+[.,]\d+)\s*%\s*(?:a\.?\s*a|anual)"
+    r"|"
+    r"CET\s*anual\s*[:\-]?\s*(\d+[.,]\d+)\s*%",
+    re.IGNORECASE,
+)
+_RE_PRAZO = re.compile(
+    r"(?:"
+    r"(\d+)\s*(?:parcelas?|meses|presta[çc][õo]es)"
+    r"|"
+    r"(?:n[úu]mero\s*de\s*parcelas?\s*(?:mensais?)?\s*[:\-]?\s*)(\d+)"
+    r"|"
+    r"(?:prazo\s*(?:do\s*)?(?:contrato|financiamento)\s*[:\-]?\s*)(\d+)"
+    r"|"
+    r"(?:quantidade\s*de\s*parcelas?\s*[:\-]?\s*)(\d+)"
+    r")",
+    re.IGNORECASE,
+)
 _RE_IOF = re.compile(r"IOF[^R]*R\$\s*([\d.]+,\d{2})", re.IGNORECASE)
 _RE_CCB_NUM = re.compile(
-    r"(?:CCB|C[ée]dula|Contrato)[^\d]{0,30}(?:n[ºo°.]?\s*)?(\d[\d./-]+\d)", re.IGNORECASE
+    r"(?:CCB|C[ée]dula|Contrato|Opera[çc][ãa]o)[^\d]{0,30}(?:n[ºo°.]?\s*)?(\d[\d./-]+\d)",
+    re.IGNORECASE,
 )
 _RE_AMORT = re.compile(r"(Tabela\s*Price|PRICE|SAC|Amortiza[çc][ãa]o\s*Constante)", re.IGNORECASE)
 
 _TERMOS_SEGURO = re.compile(
-    r"(prestamista|prote[çc][ãa]o\s*financeira|acidentes?\s*pessoais|seguro\s*auto|"
-    r"assist[eê]ncia|seguro\s*vida|MIP|DFI|seguro)", re.IGNORECASE
+    r"(prestamista|prote[çc][ãa]o\s*financeira|acidentes?\s*pessoais|"
+    r"seguro\s*auto|auto\s*seguro|assist[eê]ncia|seguro\s*vida|MIP|DFI|"
+    r"m[ãa]o\s*na\s*roda|casco|roubo|furto|colisão|"
+    r"seguro\s*AP|A\.?\s*P\.?\s*(?:seguro)?|"
+    r"seguro\s*(?:do\s*)?ve[ií]culo|seguro)", re.IGNORECASE
 )
 _TERMOS_TARIFA = re.compile(
     r"(tarifa\s*de?\s*cadastro|TAC|tarifa\s*de?\s*avalia[çc][ãa]o|"
-    r"registro\s*de?\s*contrato|servi[çc]os?\s*de?\s*terceiros|"
-    r"correspondente\s*banc[áa]rio|grav[áa]me|aliena[çc][ãa]o)", re.IGNORECASE
+    r"avalia[çc][ãa]o\s*(?:do\s*)?(?:bem|ve[ií]culo)|"
+    r"registro\s*(?:de?\s*)?(?:contrato|tr[âa]nsito)|"
+    r"servi[çc]os?\s*de?\s*terceiros|"
+    r"correspondente\s*banc[áa]rio|grav[áa]me|aliena[çc][ãa]o|"
+    r"inclus[ãa]o\s*(?:de\s*)?grav[áa]me)", re.IGNORECASE
 )
+
+
+def _first_group(m: re.Match) -> str:
+    """Retorna o primeiro grupo de captura não-None de um match com alternativas."""
+    for g in m.groups():
+        if g is not None:
+            return g
+    return ""
 
 
 def _parse_brl(texto: str) -> float:
@@ -72,9 +122,12 @@ def _extrair_valores_contextuais(texto: str) -> dict[str, float]:
         (r"(?:entrada|sinal)[^\d]*R\$\s*([\d.]+,\d{2})", "valor_entrada"),
         (r"(?:l[ií]quido\s*liberado|valor\s*liberado)[^\d]*R\$\s*([\d.]+,\d{2})",
          "valor_liquido_liberado"),
-        (r"(?:total\s*financiado|valor\s*financiado)[^\d]*R\$\s*([\d.]+,\d{2})",
+        (r"(?:total\s*(?:do\s*)?financiado|valor\s*(?:total\s*)?financiado|total\s*a\s*pagar|total\s*do\s*cr[ée]dito)[^\d]*R\$\s*([\d.]+,\d{2})",
          "valor_total_financiado"),
-        (r"(?:parcela|presta[çc][ãa]o)[^\d]*R\$\s*([\d.]+,\d{2})", "valor_parcela"),
+        (r"(?:valor\s*(?:de\s*cada\s*)?(?:da\s*)?parcela\s*(?:mensal)?|presta[çc][ãa]o\s*mensal|parcela\s*mensal|PMT)[^\d]*R\$\s*([\d.]+,\d{2})",
+         "valor_parcela"),
+        (r"R\$\s*([\d.]+,\d{2})\s*(?:por\s*parcela|/\s*parcela|mensal)",
+         "valor_parcela"),
     ]
     for padrao, campo in padroes_contexto:
         m = re.search(padrao, texto, re.IGNORECASE)
@@ -143,10 +196,14 @@ def _extrair_seguros_do_texto(texto: str) -> list[SeguroExtraido]:
     seguros: list[SeguroExtraido] = []
     for m in _TERMOS_SEGURO.finditer(texto):
         inicio = m.start()
-        trecho = texto[max(0, inicio - 20) : inicio + 120]
-        valor_m = _RE_MOEDA.search(trecho)
+        trecho = texto[max(0, inicio - 40) : inicio + 200]
+        valor_m = _RE_MOEDA.search(trecho[m.start() - max(0, inicio - 40):])
+        if not valor_m:
+            valor_m = _RE_MOEDA.search(trecho)
         valor = _parse_brl(valor_m.group(1)) if valor_m else 0.0
         nome = m.group(0).strip()
+        if nome.lower() == "seguro" and len(nome) < 8:
+            continue
         if not any(s.nome_literal.lower() == nome.lower() for s in seguros):
             seguros.append(SeguroExtraido(nome_literal=nome, valor_premio=valor))
     return seguros
@@ -215,24 +272,25 @@ def extrair_ccb_regex(
 
     # --- Taxas ---
     m_mensal = _RE_TAXA_MENSAL.search(texto_completo)
-    taxa_mensal = _parse_pct(m_mensal.group(1)) if m_mensal else 0.0
+    taxa_mensal = _parse_pct(_first_group(m_mensal)) if m_mensal else 0.0
 
     m_anual = _RE_TAXA_ANUAL.search(texto_completo)
-    taxa_anual = _parse_pct(m_anual.group(1)) if m_anual else 0.0
+    taxa_anual = _parse_pct(_first_group(m_anual)) if m_anual else 0.0
 
     m_cet_m = _RE_CET_MENSAL.search(texto_completo)
-    cet_mensal = _parse_pct(m_cet_m.group(1)) if m_cet_m else 0.0
+    cet_mensal = _parse_pct(_first_group(m_cet_m)) if m_cet_m else 0.0
 
     m_cet_a = _RE_CET_ANUAL.search(texto_completo)
-    cet_anual = _parse_pct(m_cet_a.group(1)) if m_cet_a else 0.0
+    cet_anual = _parse_pct(_first_group(m_cet_a)) if m_cet_a else 0.0
 
     # --- Prazo ---
     m_prazo = _RE_PRAZO.search(texto_completo)
-    prazo = int(m_prazo.group(1)) if m_prazo else 0
+    prazo = int(_first_group(m_prazo)) if m_prazo else 0
 
-    # --- IOF ---
-    m_iof = _RE_IOF.search(texto_completo)
-    iof = _parse_brl(m_iof.group(1)) if m_iof else 0.0
+    # --- IOF (soma todos os valores de IOF encontrados) ---
+    iof = 0.0
+    for m_iof in _RE_IOF.finditer(texto_completo):
+        iof += _parse_brl(m_iof.group(1))
 
     # --- Amortização ---
     m_amort = _RE_AMORT.search(texto_completo)
