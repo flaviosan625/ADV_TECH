@@ -17,6 +17,7 @@ from adv_tech.extrator_ccb.normalizador import (
 )
 from adv_tech.extrator_ccb.schemas import (
     AlertaAuditoria,
+    BemOperacao,
     CoberturaSeguro,
     ContratoExtraido,
     InstituicaoFinanceira,
@@ -99,7 +100,10 @@ def montar_prompt_extracao(resultado_pdf: ResultadoPDF, redact_pii: bool = True)
     """Monta prompt multi-páginas com redação opcional de PII (LGPD)."""
     partes = [
         f"Documento PDF ({resultado_pdf.total_paginas} páginas, tipo={resultado_pdf.tipo}).",
-        "Extraia todos os dados do Quadro Resumo, taxas, CET, seguros, tarifas, IOF e cláusulas.",
+        (
+            "Extraia todos os dados do Quadro Resumo, taxas, CET, seguros, tarifas, IOF, "
+            "cláusulas e identificação do bem, quando constar no documento."
+        ),
     ]
     for pag in resultado_pdf.paginas:
         if pag.tem_texto:
@@ -195,6 +199,7 @@ def validar_extracao_humana(
 
 __all__ = [
     "AlertaAuditoria",
+    "BemOperacao",
     "CoberturaSeguro",
     "ContratoExtraido",
     "InstituicaoFinanceira",

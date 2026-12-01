@@ -1,0 +1,23 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.streamlit
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      ADV_TECH_TEMP_DIR: /tmp/adv_tech
+    volumes:
+      - app_tmp:/tmp/adv_tech
+    ports:
+      - "8501:8501"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  app_tmp:

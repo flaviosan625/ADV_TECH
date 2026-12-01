@@ -1,0 +1,29 @@
+# Entradas verificadas para distribuição de ações cíveis novas.
+# O sistema pode variar por competência e data. Revisar o catálogo antes do protocolo.
+# Faixas de CEP são conservadoras e não substituem a consulta ao foro competente.
+comarcas:
+  - cidade: Montes Claros
+    uf: MG
+    comarca: Montes Claros
+    sistema: eproc
+    faixas_cep: [["39400001", "39422999"]]
+    fonte_cep: https://www2.correios.com.br/institucional/licit_compras_contratos/licitacoes/anexos/EDI_CP-1_2022_133442.pdf
+    fonte_sistema: https://www8.tjmg.jus.br/institucional/at/pdf/pc16812025.pdf
+    revisado_em: 2026-11-29
+  - cidade: São Paulo
+    uf: SP
+    comarca: São Paulo
+    sistema: eproc
+    faixas_cep: [["01000001", "05999999"]]
+    fonte_cep: https://www2.correios.com.br/institucional/licit_compras_contratos/licitacoes/anexos/ATA_CP000001_2026_136187.pdf
+    fonte_sistema: https://www.tjsp.jus.br/eproc?aba=cronograma
+    revisado_em: 2026-11-29
+  - cidade: Salvador
+    uf: BA
+    comarca: Salvador
+    sistema: PJe
+    faixas_cep: [["40010000", "40015999"]]
+    fonte_cep: https://www2.correios.com.br/institucional/licit_compras_contratos/licitacoes/anexos/EDI_CP000001_2024_134220.pdf
+    fonte_sistema: https://www7.tjba.jus.br/secao/lerPublicacao.wsp?tmp.id=43306&tmp.mostrarDiv=sim&tmp.secao=60
+    fonte_migracao: https://www.tjba.jus.br/portaleproc/cronograma/
+    revisado_em: 2026-11-29

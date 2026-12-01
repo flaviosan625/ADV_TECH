@@ -8,6 +8,7 @@ from adv_tech.extrator_ccb.extrator import (
     montar_prompt_extracao,
     validar_extracao_humana,
 )
+from adv_tech.extrator_ccb.extrator_regex import extrair_ccb_regex
 from adv_tech.extrator_ccb.normalizador import (
     categorizar_seguro,
     categorizar_tarifa,
@@ -17,8 +18,10 @@ from adv_tech.extrator_ccb.normalizador import (
 )
 from adv_tech.extrator_ccb.schemas import (
     AlertaAuditoria,
+    BemOperacao,
     CoberturaSeguro,
     ContratoExtraido,
+    DadosCliente,
     InstituicaoFinanceira,
     ModalidadeCCB,
     SeguroExtraido,
@@ -27,8 +30,10 @@ from adv_tech.extrator_ccb.schemas import (
 
 __all__ = [
     "AlertaAuditoria",
+    "BemOperacao",
     "CoberturaSeguro",
     "ContratoExtraido",
+    "DadosCliente",
     "InstituicaoFinanceira",
     "ModalidadeCCB",
     "ProvedorAnthropic",
@@ -39,6 +44,7 @@ __all__ = [
     "categorizar_seguro",
     "categorizar_tarifa",
     "extrair_ccb",
+    "extrair_ccb_regex",
     "identificar_instituicao",
     "montar_prompt_extracao",
     "normalizar_contrato_extraido",

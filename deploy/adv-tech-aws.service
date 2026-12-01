@@ -1,0 +1,21 @@
+[Unit]
+Description=ADV_TECH Streamlit (acesso por tunel SSH)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ec2-user
+WorkingDirectory=/home/ec2-user/ADV_TECH
+Environment=ADV_TECH_ENV=staging
+Environment=ADV_TECH_TEMP_DIR=/home/ec2-user/adv-tech-data
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/home/ec2-user/ADV_TECH/.venv/bin/streamlit run /home/ec2-user/ADV_TECH/src/adv_tech/streamlit_app.py --server.address=127.0.0.1 --server.port=8501 --server.fileWatcherType=none --server.headless=true --browser.gatherUsageStats=false
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

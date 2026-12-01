@@ -73,6 +73,9 @@ def test_identificar_instituicao_catalogo_e_fallback() -> None:
 
     bv = identificar_instituicao(cnpj="01.858.774/0001-10")
     assert bv.razao_social == "BANCO BV S.A."
+    divergente = identificar_instituicao(nome="Banco BV", cnpj="11.111.111/0001-11")
+    assert divergente.cnpj == "11.111.111/0001-11"
+    assert divergente.razao_social != "BANCO BV S.A."
 
     regional = identificar_instituicao(
         texto="CREDORA: FINANCEIRA REGIONAL SUL S.A. CNPJ 12.345.678/0001-99",

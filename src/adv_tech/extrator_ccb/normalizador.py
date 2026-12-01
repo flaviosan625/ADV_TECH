@@ -71,6 +71,12 @@ def identificar_instituicao(
                     razao_social=item.get("razao_social", ""),
                     cnpj=item.get("cnpj", cnpj),
                 )
+        # Um CNPJ não catalogado não pode herdar razão social de um match nominal.
+        return InstituicaoFinanceira(
+            nome_curto=nome.strip(),
+            razao_social="",
+            cnpj=cnpj,
+        )
 
     # 2. Busca por nome/aliases no catálogo (mais específico primeiro)
     candidatos: list[tuple[int, dict]] = []
@@ -158,6 +164,12 @@ def normalizar_contrato_extraido(
         texto=texto_referencia,
         cnpj=contrato.instituicao_financeira.cnpj,
         nome=contrato.instituicao_financeira.nome_curto or contrato.instituicao_financeira.razao_social,
+    )
+    inst = inst.model_copy(
+        update={
+            "razao_social": contrato.instituicao_financeira.razao_social or inst.razao_social,
+            "endereco": contrato.instituicao_financeira.endereco,
+        }
     )
     tarifas_norm = [
         t.model_copy(

@@ -6,11 +6,15 @@ instituicoes_financeiras:
     nome_curto: "Banco BV"
     razao_social: "BANCO BV S.A."
     cnpj: "01.858.774/0001-10"
+    endereco: "Avenida das Nações Unidas, 14.171, Torre A, 12º andar, Vila Gertrudes, CEP 04794-000, São Paulo/SP"
+    fonte_endereco: https://www.bv.com.br/seguro
     aliases: ["BV Financeira", "Banco Votorantim", "BV"]
   itau:
     nome_curto: "Itaú"
     razao_social: "ITAÚ UNIBANCO S.A."
     cnpj: "60.701.190/0001-04"
+    endereco: "Praça Alfredo Egydio de Souza Aranha, 100, São Paulo/SP"
+    fonte_endereco: https://ww69.itau.com.br/fileserver/Prospectos/KNCE11-2emissao-Prospecto-06-04-2026.pdf
     aliases: ["Banco Itaucard", "Itaucard", "Itaú"]
   bradesco:
     nome_curto: "Bradesco"
@@ -30,6 +34,8 @@ instituicoes_financeiras:
     nome_curto: "Banco Pan"
     razao_social: "BANCO PAN S.A."
     cnpj: "59.285.411/0001-13"
+    endereco: "Avenida Paulista, 1.374, 16º andar, Bela Vista, São Paulo/SP"
+    fonte_endereco: https://www.bancopan.com.br/termo-de-uso/
     aliases: ["Panamericano", "Pan"]
   omni:
     nome_curto: "Omni"

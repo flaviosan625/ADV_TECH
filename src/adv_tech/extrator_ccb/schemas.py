@@ -34,6 +34,7 @@ class InstituicaoFinanceira(BaseModel):
     nome_curto: str = ""
     razao_social: str = ""
     cnpj: str = ""
+    endereco: str = ""
 
 
 class CoberturaSeguro(BaseModel):
@@ -101,9 +102,34 @@ class AlertaAuditoria(BaseModel):
     pagina: int = 0
 
 
+class BemOperacao(BaseModel):
+    """Identificação opcional do veículo ou bem vinculado à CCB."""
+
+    marca: str = ""
+    modelo: str = ""
+    ano: str = ""
+    placa: str = ""
+    chassi: str = ""
+    renavam: str = ""
+
+
+class DadosCliente(BaseModel):
+    """Dados pessoais do cliente/devedor extraídos da CCB."""
+
+    nome: str = ""
+    cpf: str = ""
+    profissao: str = ""
+    estado_civil: str = ""
+    endereco: str = ""
+    cep: str = ""
+    cidade: str = ""
+    uf: str = ""
+
+
 class ContratoExtraido(BaseModel):
     """Schema canônico multi-financeiras para CCBs."""
 
+    cliente: DadosCliente = Field(default_factory=DadosCliente)
     instituicao_financeira: InstituicaoFinanceira = Field(
         default_factory=InstituicaoFinanceira
     )
@@ -130,5 +156,6 @@ class ContratoExtraido(BaseModel):
     seguros: list[SeguroExtraido] = Field(default_factory=list)
     tarifas_acessorias: list[TarifaAcessoria] = Field(default_factory=list)
     iof_total: float = 0.0
+    bem: BemOperacao = Field(default_factory=BemOperacao)
     alertas_auditoria: list[AlertaAuditoria] = Field(default_factory=list)
     nivel_confianca: Literal["alto", "medio", "baixo"] = "medio"
