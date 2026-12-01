@@ -90,7 +90,11 @@ def renderizar() -> None:
 
         metodo = st.radio(
             "Método de extração",
-            ["Automático (regex + tabelas)", "Extração por IA (requer ANTHROPIC_API_KEY)"],
+            [
+                "Automático (regex + tabelas)",
+                "Extração por IA — Gemini (requer GEMINI_API_KEY)",
+                "Extração por IA — Claude (requer ANTHROPIC_API_KEY)",
+            ],
             index=0,
             help="O método automático extrai dados por padrões no texto do PDF. "
             "A IA é mais precisa mas requer chave de API configurada.",
@@ -116,6 +120,30 @@ def renderizar() -> None:
                     st.error("PDF criptografado. Informe a senha acima e tente novamente.")
                 except (ValueError, OSError) as e:
                     st.error(f"Erro na extração: {e}")
+            elif "Gemini" in metodo:
+                try:
+                    from adv_tech.extrator_ccb import ProvedorGemini, extrair_ccb
+
+                    with st.spinner(
+                        "Extraindo dados da CCB via Gemini... Isso pode levar até 60 segundos."
+                    ):
+                        provedor = ProvedorGemini()
+                        contrato = extrair_ccb(
+                            st.session_state.caminho_pdf_temp,
+                            senha=senha or None,
+                            profissao_cliente=st.session_state.profissao_cliente,
+                            domicilio_cidade=st.session_state.domicilio_cidade,
+                            domicilio_uf=st.session_state.domicilio_uf,
+                            provedor_ia=provedor,
+                        )
+                        st.session_state.contrato_extraido = contrato
+                        st.rerun()
+                except ValueError as e:
+                    st.error(f"Erro de configuração: {e}")
+                except PermissionError:
+                    st.error("PDF criptografado. Informe a senha acima e tente novamente.")
+                except (RuntimeError, OSError) as e:
+                    st.error(f"Erro na extração: {e}")
             else:
                 try:
                     import anthropic
@@ -123,7 +151,7 @@ def renderizar() -> None:
                     from adv_tech.extrator_ccb import ProvedorAnthropic, extrair_ccb
 
                     with st.spinner(
-                        "Extraindo dados da CCB via IA... Isso pode levar até 60 segundos."
+                        "Extraindo dados da CCB via Claude... Isso pode levar até 60 segundos."
                     ):
                         provedor = ProvedorAnthropic()
                         contrato = extrair_ccb(

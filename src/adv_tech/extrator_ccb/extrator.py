@@ -96,6 +96,62 @@ class ProvedorAnthropic:
         raise RuntimeError("Resposta da IA não retornou payload estruturado.")
 
 
+class ProvedorGemini:
+    """Extrator estruturado via Google Gemini API (texto + visão)."""
+
+    def __init__(
+        self,
+        api_key: str | None = None,
+        model: str = "gemini-2.0-flash",
+    ) -> None:
+        import google.generativeai as genai
+
+        key = api_key or Settings().gemini_api_key
+        if not key:
+            raise ValueError("GEMINI_API_KEY não configurada para extração por IA.")
+        genai.configure(api_key=key)
+        self._model = genai.GenerativeModel(
+            model,
+            system_instruction=(
+                "Você é um perito bancário e jurídico brasileiro. Extraia com precisão os dados "
+                "da CCB de qualquer instituição financeira, preservando os nomes literais de "
+                "tarifas e seguros, citando trecho_literal e pagina exata. Nunca invente valores. "
+                "Responda SOMENTE com JSON válido no schema solicitado, sem markdown ou texto extra."
+            ),
+        )
+
+    def extrair(self, resultado_pdf: ResultadoPDF, prompt: str) -> ContratoExtraido:
+        """Envia texto + imagens para o Gemini e retorna ContratoExtraido validado."""
+        import json
+
+        from PIL import Image
+
+        parts: list[Any] = [prompt]
+        schema_json = json.dumps(ContratoExtraido.model_json_schema(), ensure_ascii=False)
+        parts.append(
+            f"\n\nRetorne SOMENTE um JSON válido que siga este schema:\n{schema_json}"
+        )
+
+        for pag in resultado_pdf.paginas:
+            if not pag.tem_texto and pag.imagem_path:
+                img_path = Path(pag.imagem_path)
+                if img_path.exists():
+                    parts.append(f"Imagem rasterizada da página {pag.numero}:")
+                    parts.append(Image.open(img_path))
+
+        resp = self._model.generate_content(
+            parts,
+            generation_config={"response_mime_type": "application/json"},
+        )
+
+        texto_resp = resp.text.strip()
+        if texto_resp.startswith("```"):
+            texto_resp = texto_resp.split("\n", 1)[1].rsplit("```", 1)[0].strip()
+
+        dados = json.loads(texto_resp)
+        return ContratoExtraido.model_validate(dados)
+
+
 def montar_prompt_extracao(resultado_pdf: ResultadoPDF, redact_pii: bool = True) -> str:
     """Monta prompt multi-páginas com redação opcional de PII (LGPD)."""
     partes = [

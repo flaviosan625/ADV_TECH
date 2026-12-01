@@ -4,6 +4,7 @@ from adv_tech.extrator_ccb.auditor import auditar_contrato
 from adv_tech.extrator_ccb.extrator import (
     ProvedorAnthropic,
     ProvedorExtracaoIA,
+    ProvedorGemini,
     extrair_ccb,
     montar_prompt_extracao,
     validar_extracao_humana,
@@ -38,6 +39,7 @@ __all__ = [
     "ModalidadeCCB",
     "ProvedorAnthropic",
     "ProvedorExtracaoIA",
+    "ProvedorGemini",
     "SeguroExtraido",
     "TarifaAcessoria",
     "auditar_contrato",
